@@ -1,0 +1,14 @@
+# Données biped : jamais dans le dépôt (dépôt public, données nominatives)
+data/
+out/
+*.csv
+*.jsonl
+*.jsonl.gz
+*.zip
+*.pdf
+*.docx
+mapping_prive*
+.env
+.env.*
+__pycache__/
+.DS_Store
