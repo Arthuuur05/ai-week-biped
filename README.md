@@ -5,7 +5,7 @@ avec des chiffres, et prépare une relance qu'un commercial valide avant tout en
 
 ## Ce qu'on a mesuré (lundi)
 
-- **Renouvellement : 16 %** des clients ont fait au moins 2 challenges en 12 mois (19/117, ventes signées
+- **Renouvellement : 17 %** des clients payants ont fait au moins 2 challenges en 12 mois (18/106, ventes signées
   HubSpot, définition du brief), contre plus de 50 % annoncés. Calcul : `pipeline/taux_renouvellement.py`.
 - Pendant un challenge, l'engagement est bon (93 % des invités rejoignent, 91 % des inscrits actifs).
   Après, seuls **24 % des participants** reviennent dans l'appli.
@@ -37,7 +37,7 @@ Python 3.10+, bibliothèque standard uniquement.
 | `pipeline/clients_hubspot.py` | Historique commercial par client : achats, relances, derniers contacts |
 | `pipeline/score.py` | Score de risque 0-100 à règles explicites ; chaque point a une raison lisible |
 | `pipeline/build.py` | Assemble, pseudonymise et écrit les tables |
-| `pipeline/taux_renouvellement.py` | Le taux de renouvellement retenu (16 %), avec fichiers de vérification |
+| `pipeline/taux_renouvellement.py` | Le taux de renouvellement retenu (17 %), avec fichiers de vérification |
 | `pipeline/backtest.py` | Se place au 31/12/2025 et vérifie qui a vraiment racheté |
 | `supabase/migrations/` | Schéma Supabase, dont la table des propositions à valider |
 | `docs/methode.md` | Méthode du taux de renouvellement et limites |
