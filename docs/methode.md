@@ -1,16 +1,15 @@
-# Méthode : taux de renouvellement
+# Méthode : taux de renouvellement (16 %)
 
 **Définition (brief, p. 23).** Entreprises avec au moins 2 challenges en 12 mois / toutes les entreprises.
 
-| Source | Numérateur | Dénominateur | Taux |
-| --- | --- | --- | --- |
-| HubSpot : clients 2025 qui rachètent en 2026 | 15 | 56 | 27 % |
-| HubSpot : 2 deals gagnés à moins de 12 mois d'écart | 22 | 121 | 18 % |
-| Appli : domaines e-mail pro des participants | 5 | 103 | 5 % |
-| Appli : entités du back-office | 3 | 140 | 2 % |
+**Source.** Ventes signées dans HubSpot (`hubspot_deals.csv`), seule source qui couvre plus de 12 mois.
+L'appli ne contient des challenges clients que depuis le 14/09/2026 (70 jours) : elle donnerait 2 %, mécaniquement trop bas.
 
-1. **HubSpot (retenu).** 159 deals au stade gagné, 121 entreprises (société principale associée au deal).
-2. **Appli.** `memberships` x `challenges` de l'export devs du 26/11/2026, hors 10 challenges de test et
-   4 internes. L'entreprise est le domaine de l'e-mail professionnel ; les e-mails personnels sont écartés.
-3. **Limites.** La base de l'appli démarre le 15/06/2026 (5,5 mois). Les deals n'ont ni raison de perte
-   ni type (inter/intra) renseignés. Le calcul des « plus de 50 % » de biped n'est pas documenté.
+1. Un challenge = un deal signé (159), dont on garde 150 : retrait des deals sans entreprise ou sans date (5),
+   des deals « CAUSE » à 0 € (3, associations bénéficiaires) et d'un team building physique (1).
+2. Un client = un groupe (établissements LNA Santé fusionnés) : 117 clients.
+3. Deux ventes au même client à moins de 30 jours = une seule opération.
+4. 19 clients ont 2 opérations à 12 mois d'écart au plus : **19 / 117 = 16 %**, contre plus de 50 % annoncés
+   par biped (FAQ de agence-biped.com, sans période ni méthode).
+
+Limites : 2026 n'est pas terminée (dernière vente le 14/11/2026) ; une vente non saisie dans HubSpot n'est pas vue.
