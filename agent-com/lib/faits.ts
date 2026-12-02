@@ -17,6 +17,17 @@ export type FaitsDuJour = {
   exporteLe: string; // date de génération de l'export : les chiffres cumulés sont arrêtés à ce moment
 
   faits: Fait[];
+  // Photo du classement individuel et par équipe à l'heure de l'export (prénoms seulement),
+  // pour détecter les changements entre deux imports et préparer les notifications.
+  instantane?: Instantane;
+  precedent?: Instantane; // photo de l'import précédent, si elle existe
+  alertes?: unknown[]; // notifications calculées (voir lib/alertes.ts)
+};
+
+export type Instantane = {
+  le: string; // date de l'export
+  membres: { qui: string; equipe: string; points: number; points_jour: number; pas: number; palier: string; prochain_palier: string; points_prochain: number }[];
+  equipes: { equipe: string; points: number }[];
 };
 
 type Ligne = Record<string, unknown>;
@@ -353,5 +364,27 @@ export function calculerFaits(
     },
   });
 
-  return { challenge: params["Nom"] ?? "", jour, numeroJour, dureeJours, exporteLe: data.exporteLe, faits };
+  // Photo pour les notifications
+  const ptsJour = new Map<string, number>();
+  duJour.forEach((a) => ptsJour.set(texte(a["Membre"]), (ptsJour.get(texte(a["Membre"])) ?? 0) + nombre(a["Points (estimés)"])));
+  const instantane: Instantane = {
+    le: data.exporteLe,
+    membres: membres.map((m) => {
+      const pts = nombre(m["Points"]);
+      const prochain = seuils.find((x) => x.points > pts);
+      return {
+        qui: qui(m, avecPrenom),
+        equipe: texte(m["Équipe"]),
+        points: pts,
+        points_jour: ptsJour.get(texte(m["Nom"])) ?? 0,
+        pas: nombre(m["Pas"]),
+        palier: texte(m["Palier atteint"]),
+        prochain_palier: prochain?.nom ?? "",
+        points_prochain: prochain ? prochain.points - pts : 0,
+      };
+    }),
+    equipes: classement.map((e) => ({ equipe: e.equipe, points: e.points })),
+  };
+
+  return { challenge: params["Nom"] ?? "", jour, numeroJour, dureeJours, exporteLe: data.exporteLe, faits, instantane };
 }

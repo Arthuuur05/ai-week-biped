@@ -6,6 +6,7 @@ import type { Journee, Post, Statut } from "@/lib/stockage";
 import Logo, { Pictogramme } from "./Logo";
 import Visuel from "./Visuel";
 import { visuelPour } from "@/lib/visuels";
+import type { Alerte } from "@/lib/alertes";
 
 type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; erreur?: string };
 type Filtre = Statut | "tous";
@@ -26,6 +27,7 @@ export default function Studio() {
   const [enCours, setEnCours] = useState<{ type: "import" | "generer"; n: number } | null>(null);
   const [toast, setToast] = useState<{ texte: string; erreur?: boolean } | null>(null);
   const [menuIdees, setMenuIdees] = useState(false);
+  const [vue, setVue] = useState<"posts" | "notifs">("posts");
 
   const notifier = useCallback((texte: string, erreur = false) => {
     setToast({ texte, erreur });
@@ -146,6 +148,15 @@ export default function Studio() {
           </aside>
 
           <main className="principal">
+            <nav className="onglets" aria-label="Vue">
+              <button className={vue === "posts" ? "actif" : ""} onClick={() => setVue("posts")}>📝 Posts du fil</button>
+              <button className={vue === "notifs" ? "actif" : ""} onClick={() => setVue("notifs")}>
+                🔔 Notifications <span className="compteur">{(journee.faits.alertes ?? []).length}</span>
+              </button>
+            </nav>
+            {vue === "notifs" ? (
+              <Notifications alertes={(journee.faits.alertes ?? []) as Alerte[]} comparaison={!!journee.faits.precedent} notifier={notifier} />
+            ) : (<>
             <div className="barre-outils">
               <div>
                 <p className="surtitre">{dateCourte(journee.jour)} · jour {journee.numero_jour}</p>
@@ -185,6 +196,7 @@ export default function Studio() {
                 onGenerer={() => generer(sel, { nb: 2 })}
               />
             )}
+            </>)}
           </main>
         </div>
       )}
@@ -212,6 +224,51 @@ function ecrireLocal(b: { journees: Journee[]; posts: Post[] }) {
 }
 
 // --- éléments ----------------------------------------------------------------
+
+function Notifications({ alertes, comparaison, notifier }: { alertes: Alerte[]; comparaison: boolean; notifier: (t: string, e?: boolean) => void }) {
+  const [cible, setCible] = useState<"perso" | "tous">("perso");
+  const visibles = alertes.filter((a) => a.cible === cible);
+  async function copier(a: Alerte) {
+    try { await navigator.clipboard.writeText(`${a.emoji} ${a.titre}\n${a.message}`); notifier(a.pour ? `Notification pour ${a.pour} copiée` : "Notification copiée"); }
+    catch { notifier("Copie impossible", true); }
+  }
+  return (
+    <section className="notifs">
+      <div className="barre-outils">
+        <div>
+          <p className="surtitre">Push dans l&apos;app biped</p>
+          <h1>Notifications</h1>
+        </div>
+      </div>
+      <p className="notifs-aide">
+        {comparaison
+          ? "Calculées en comparant cet import avec le précédent : dépassements, nouveaux leaders, paliers franchis."
+          : "Premier import du jour : réimporte un export plus tard dans la journée pour détecter les dépassements (« tu n'es plus n°1 du jour »)."}
+        {" "}2 notifications perso maximum par personne.
+      </p>
+      <nav className="segments" aria-label="Destinataires">
+        <button className={cible === "perso" ? "actif" : ""} onClick={() => setCible("perso")}>Perso <span className="compteur">{alertes.filter((a) => a.cible === "perso").length}</span></button>
+        <button className={cible === "tous" ? "actif" : ""} onClick={() => setCible("tous")}>Pour tout le monde <span className="compteur">{alertes.filter((a) => a.cible === "tous").length}</span></button>
+      </nav>
+      {visibles.length === 0 && <div className="vide"><p>{cible === "tous" ? "Aucun changement de leader depuis l'import précédent." : "Aucune notification perso pour cet import."}</p></div>}
+      <div className="liste-notifs">
+        {visibles.map((a) => (
+          <article key={a.id} className="notif">
+            <div className="notif-tel">
+              <span className="notif-app"><Pictogramme taille={14} /> biped · maintenant</span>
+              <b>{a.emoji} {a.titre}</b>
+              <p>{a.message}</p>
+            </div>
+            <div className="notif-pied">
+              <span className="pour">{a.pour ? <>Pour <b>{a.pour}</b> · {a.equipe}</> : "Tous les participants"}</span>
+              <button className="bouton fantome" onClick={() => copier(a)}>Copier</button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function Chargement() {
   return (

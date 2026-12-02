@@ -212,3 +212,17 @@ h1, h2, h3, h4 { letter-spacing: -.01em; }
 .visuel svg { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--bord); display: block; }
 .visuel .bouton { width: 100%; justify-content: center; }
 @media (max-width: 760px) { .post-contenu { grid-template-columns: 1fr; } .visuel { max-width: 360px; } }
+
+/* Onglets Posts / Notifications */
+.onglets { display: flex; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid var(--bord); }
+.onglets button { font: inherit; font-weight: 600; color: var(--doux); background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 14px; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; margin-bottom: -1px; }
+.onglets button.actif { color: var(--texte); border-bottom-color: var(--violet-2); }
+.onglets .compteur { background: var(--carte-3); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.notifs-aide { color: var(--doux); margin: -6px 0 16px; max-width: 70ch; }
+.liste-notifs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }
+.notif { background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.notif-tel { background: rgba(255,255,255,.06); border: 1px solid var(--bord); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; backdrop-filter: blur(8px); }
+.notif-tel .notif-app { font-size: 12px; color: var(--doux); display: inline-flex; gap: 6px; align-items: center; }
+.notif-tel p { margin: 0; color: #e2e8f0; line-height: 1.45; }
+.notif-pied { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--doux); }
+.notif-pied b { color: var(--texte); }

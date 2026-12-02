@@ -5,6 +5,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import type { FaitsDuJour } from "./faits";
 import { preparerSchema } from "./schema";
+import { calculerAlertes } from "./alertes";
 
 export type Statut = "a_valider" | "valide" | "refuse" | "publie";
 
@@ -69,7 +70,14 @@ function verifier<T>(r: { data: T | null; error: { message: string } | null }): 
 }
 
 // --- journées ---
-export async function enregistrerJournee(f: FaitsDuJour): Promise<Journee> {
+export async function enregistrerJournee(f: FaitsDuJour, secours?: FaitsDuJour): Promise<Journee> {
+  // Notifications : on compare avec la photo de l'import précédent (même jour, sinon le dernier jour connu).
+  if (f.instantane) {
+    const memeJour = (await lireJournee(f.challenge, f.jour))?.faits ?? (secours?.jour === f.jour ? secours : null);
+    const avant = memeJour?.instantane ?? (await listerJournees()).find((x) => x.challenge === f.challenge && x.jour < f.jour)?.faits.instantane;
+    f.precedent = avant && avant.le !== f.instantane.le ? avant : memeJour?.precedent;
+    f.alertes = calculerAlertes(f.instantane, f.precedent);
+  }
   const j: Journee = { challenge: f.challenge, jour: f.jour, numero_jour: f.numeroJour, faits: f, modifie_le: new Date().toISOString() };
   const sb = await base();
   if (sb) {
