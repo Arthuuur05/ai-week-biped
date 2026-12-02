@@ -7,6 +7,7 @@ import Logo, { Pictogramme } from "./Logo";
 import Visuel from "./Visuel";
 import { visuelPour } from "@/lib/visuels";
 import type { Alerte } from "@/lib/alertes";
+import { emailsDuJour, type Email } from "@/lib/emails";
 
 type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; erreur?: string };
 type Filtre = Statut | "tous";
@@ -27,7 +28,7 @@ export default function Studio() {
   const [enCours, setEnCours] = useState<{ type: "import" | "generer"; n: number } | null>(null);
   const [toast, setToast] = useState<{ texte: string; erreur?: boolean } | null>(null);
   const [menuIdees, setMenuIdees] = useState(false);
-  const [vue, setVue] = useState<"posts" | "notifs">("posts");
+  const [vue, setVue] = useState<"posts" | "notifs" | "emails">("posts");
 
   const notifier = useCallback((texte: string, erreur = false) => {
     setToast({ texte, erreur });
@@ -153,8 +154,13 @@ export default function Studio() {
               <button className={vue === "notifs" ? "actif" : ""} onClick={() => setVue("notifs")}>
                 🔔 Notifications <span className="compteur">{(journee.faits.alertes ?? []).length}</span>
               </button>
+              <button className={vue === "emails" ? "actif" : ""} onClick={() => setVue("emails")}>
+                ✉️ Emails perso <span className="compteur">{journee.faits.instantane?.membres.length ?? 0}</span>
+              </button>
             </nav>
-            {vue === "notifs" ? (
+            {vue === "emails" ? (
+              <Emails journee={journee} notifier={notifier} />
+            ) : vue === "notifs" ? (
               <Notifications alertes={(journee.faits.alertes ?? []) as Alerte[]} comparaison={!!journee.faits.precedent} notifier={notifier} />
             ) : (<>
             <div className="barre-outils">
@@ -224,6 +230,53 @@ function ecrireLocal(b: { journees: Journee[]; posts: Post[] }) {
 }
 
 // --- éléments ----------------------------------------------------------------
+
+function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string, e?: boolean) => void }) {
+  const emails = useMemo(() => emailsDuJour(journee.faits), [journee]);
+  const [ouvert, setOuvert] = useState<string | null>(null);
+  async function copier(e: Email) {
+    try { await navigator.clipboard.writeText(`${e.sujet}\n\n${e.corps}`); notifier(`Email pour ${e.pour} copié`); }
+    catch { notifier("Copie impossible", true); }
+  }
+  if (!emails.length)
+    return <div className="vide"><p>Réimporte l&apos;export pour préparer les emails personnalisés.</p></div>;
+  return (
+    <section className="emails">
+      <div className="barre-outils">
+        <div>
+          <p className="surtitre">Un email par participant</p>
+          <h1>Emails perso</h1>
+        </div>
+      </div>
+      <p className="notifs-aide">Chaque participant reçoit un message adapté à sa situation : premier pas, relance douce, palier en vue, podium ou maillot jaune. Rien n&apos;est envoyé tout seul : relis, puis copie ou ouvre l&apos;email dans ta messagerie.</p>
+      <div className="liste-emails">
+        {emails.map((e) => (
+          <article key={e.pour + e.equipe} className={`email-carte ${ouvert === e.pour ? "ouvert" : ""}`}>
+            <button className="email-tete" onClick={() => setOuvert(ouvert === e.pour ? null : e.pour)} aria-expanded={ouvert === e.pour}>
+              <span className="email-avatar">{e.pour.charAt(0)}</span>
+              <span className="email-qui"><b>{e.pour}</b><span>{e.equipe}</span></span>
+              <span className={`email-scenario sc-${e.scenario}`}>{e.etiquette}</span>
+              <span className="email-sujet">{e.sujet}</span>
+            </button>
+            {ouvert === e.pour && (
+              <div className="email-corps">
+                <p className="email-ligne">À : {e.email ?? "adresse absente de l'export"}</p>
+                <p className="email-ligne">Objet : <b>{e.sujet}</b></p>
+                <pre>{e.corps}</pre>
+                <div className="post-actions">
+                  {e.email && (
+                    <a className="bouton primaire" href={`mailto:${e.email}?subject=${encodeURIComponent(e.sujet)}&body=${encodeURIComponent(e.corps)}`}>Ouvrir dans ma messagerie</a>
+                  )}
+                  <button className="bouton secondaire" onClick={() => copier(e)}>Copier</button>
+                </div>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function Notifications({ alertes, comparaison, notifier }: { alertes: Alerte[]; comparaison: boolean; notifier: (t: string, e?: boolean) => void }) {
   const [cible, setCible] = useState<"perso" | "tous">("perso");

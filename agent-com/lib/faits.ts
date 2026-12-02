@@ -26,7 +26,7 @@ export type FaitsDuJour = {
 
 export type Instantane = {
   le: string; // date de l'export
-  membres: { qui: string; equipe: string; points: number; points_jour: number; pas: number; palier: string; prochain_palier: string; points_prochain: number }[];
+  membres: { qui: string; email?: string; equipe: string; points: number; points_jour: number; pas: number; palier: string; prochain_palier: string; points_prochain: number }[];
   equipes: { equipe: string; points: number }[];
 };
 
@@ -374,6 +374,7 @@ export function calculerFaits(
       const prochain = seuils.find((x) => x.points > pts);
       return {
         qui: qui(m, avecPrenom),
+        email: texte(m["Email"]) || undefined,
         equipe: texte(m["Équipe"]),
         points: pts,
         points_jour: ptsJour.get(texte(m["Nom"])) ?? 0,

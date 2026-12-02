@@ -226,3 +226,24 @@ h1, h2, h3, h4 { letter-spacing: -.01em; }
 .notif-tel p { margin: 0; color: #e2e8f0; line-height: 1.45; }
 .notif-pied { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--doux); }
 .notif-pied b { color: var(--texte); }
+
+/* Emails perso */
+.liste-emails { display: flex; flex-direction: column; gap: 8px; }
+.email-carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; overflow: hidden; }
+.email-carte.ouvert { border-color: var(--bord-fort); }
+.email-tete { width: 100%; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; display: grid; grid-template-columns: auto minmax(0, 160px) auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px 14px; text-align: left; }
+.email-tete:hover { background: var(--carte-2); }
+.email-avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--violet); display: grid; place-items: center; font-weight: 800; }
+.email-qui { display: flex; flex-direction: column; min-width: 0; }
+.email-qui span { color: var(--doux); font-size: 12px; }
+.email-sujet { color: var(--doux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.email-scenario { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--carte-3); white-space: nowrap; }
+.sc-leader, .sc-podium { color: var(--jaune); }
+.sc-palier { color: var(--violet-3); }
+.sc-reveil, .sc-premier_pas { color: #f472b6; }
+.sc-recap { color: var(--vert-2); }
+.email-corps { padding: 4px 16px 16px 60px; display: flex; flex-direction: column; gap: 6px; }
+.email-ligne { margin: 0; color: var(--doux); font-size: 13px; }
+.email-corps pre { white-space: pre-wrap; font: inherit; line-height: 1.55; background: var(--fond-2); border: 1px solid var(--bord); border-radius: 12px; padding: 14px; margin: 6px 0; }
+a.bouton { text-decoration: none; display: inline-flex; align-items: center; }
+@media (max-width: 760px) { .email-tete { grid-template-columns: auto minmax(0, 1fr) auto; } .email-sujet { grid-column: 2 / -1; } .email-corps { padding-left: 16px; } }
