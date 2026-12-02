@@ -1,6 +1,6 @@
 import { choisirIdees, IDEES } from "@/lib/idees";
 import { rediger } from "@/lib/redaction";
-import { ajouterPosts, lireJournee, listerPosts } from "@/lib/stockage";
+import { ajouterPosts, lireJournee, listerPosts, type Post } from "@/lib/stockage";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -8,12 +8,13 @@ export const maxDuration = 60;
 // Génère des posts pour une journée déjà importée : soit `nb` idées choisies par l'agent,
 // soit une idée précise demandée par biped.
 export async function POST(req: Request) {
-  const { challenge, jour, nb = 2, idee } = await req.json();
-  const journee = await lireJournee(challenge, jour);
-  if (!journee) return Response.json({ erreur: "Importe d'abord l'export de ce jour" }, { status: 404 });
-  const faits = journee.faits;
+  const { challenge, jour, nb = 2, idee, faits: faitsNavigateur, historique: histNavigateur = [] } = await req.json();
+  // Sans base de données, le serveur peut avoir oublié l'import : le navigateur renvoie alors les faits.
+  const faits = (await lireJournee(challenge, jour))?.faits ?? (faitsNavigateur?.challenge === challenge ? faitsNavigateur : null);
+  if (!faits) return Response.json({ erreur: "Importe d'abord l'export de ce jour" }, { status: 404 });
 
-  const historique = (await listerPosts({ challenge })).sort((a, b) => a.cree_le.localeCompare(b.cree_le));
+  const serveur = await listerPosts({ challenge });
+  const historique = (serveur.length ? serveur : (histNavigateur as Post[])).sort((a, b) => a.cree_le.localeCompare(b.cree_le));
   const idees = idee
     ? IDEES.filter((i) => i.id === idee)
     : choisirIdees(faits, Math.min(4, Math.max(1, Number(nb))), historique.map((p) => p.idee));

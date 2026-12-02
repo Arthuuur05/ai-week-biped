@@ -33,6 +33,17 @@ export default function Studio() {
   const charger = useCallback(async () => {
     const r = await fetch("/api/etat", { cache: "no-store" });
     const e: Etat = await r.json();
+    e.journees ??= [];
+    e.posts ??= [];
+    // Sans Supabase, le serveur en ligne oublie : le navigateur garde sa propre copie et la fusionne.
+    if (e.stockage !== "supabase") {
+      const local = lireLocal();
+      const cle = (j: Journee) => `${j.challenge}|${j.jour}`;
+      const cles = new Set(e.journees.map(cle));
+      e.journees = [...e.journees, ...local.journees.filter((j) => !cles.has(cle(j)))].sort((a, b) => b.jour.localeCompare(a.jour));
+      const ids = new Set(e.posts.map((p) => p.id));
+      e.posts = [...e.posts, ...local.posts.filter((p) => !ids.has(p.id))].sort((a, b) => b.cree_le.localeCompare(a.cree_le));
+    }
     setEtat(e);
     if (e.erreur) notifier(e.erreur, true);
     setSel((s) => s ?? (e.journees?.[0] ? { challenge: e.journees[0].challenge, jour: e.journees[0].jour } : null));
@@ -40,6 +51,10 @@ export default function Studio() {
   useEffect(() => {
     charger().catch(() => notifier("Impossible de joindre le serveur", true));
   }, [charger, notifier]);
+
+  useEffect(() => {
+    if (etat && etat.stockage !== "supabase") ecrireLocal({ journees: etat.journees, posts: etat.posts });
+  }, [etat]);
 
   const journee = etat?.journees.find((j) => j.challenge === sel?.challenge && j.jour === sel?.jour) ?? null;
   const postsDuJour = useMemo(
@@ -58,10 +73,12 @@ export default function Studio() {
       const j = await r.json();
       if (!r.ok) throw new Error(j.erreur);
       setSel({ challenge: j.challenge, jour: j.jour });
-      await charger();
+      setEtat((e) =>
+        e ? { ...e, journees: [j, ...e.journees.filter((x) => !(x.challenge === j.challenge && x.jour === j.jour))] } : e,
+      );
       notifier(`Export du jour ${j.numero_jour} importé`);
       const dejaDesPosts = etat?.posts.some((p) => p.challenge === j.challenge && p.jour === j.jour);
-      if (!dejaDesPosts) await generer({ challenge: j.challenge, jour: j.jour }, { nb: 2 });
+      if (!dejaDesPosts) await generer({ challenge: j.challenge, jour: j.jour }, { nb: 2 }, j);
     } catch (e) {
       notifier(e instanceof Error ? e.message : "Import impossible", true);
     } finally {
@@ -69,13 +86,19 @@ export default function Studio() {
     }
   }
 
-  async function generer(cible = sel, opts: { nb?: number; idee?: string } = { nb: 2 }) {
+  async function generer(cible = sel, opts: { nb?: number; idee?: string } = { nb: 2 }, source: Journee | null = journee) {
     if (!cible) return;
     setMenuIdees(false);
     setFiltre("a_valider");
     setEnCours({ type: "generer", n: opts.idee ? 1 : opts.nb ?? 2 });
     try {
-      const r = await fetch("/api/generer", { method: "POST", body: JSON.stringify({ ...cible, ...opts }) });
+      const r = await fetch("/api/generer", { method: "POST", body: JSON.stringify({
+          ...cible,
+          ...opts,
+          faits: source?.faits,
+          historique: (etat?.posts ?? []).filter((p) => p.challenge === cible.challenge).map(({ idee, texte, statut, cree_le }) => ({ idee, texte, statut, cree_le })),
+        }),
+      });
       const j = await r.json();
       if (!r.ok) throw new Error(j.erreur);
       setEtat((e) => (e ? { ...e, posts: [...j.posts, ...e.posts] } : e));
@@ -154,7 +177,7 @@ export default function Studio() {
             {enCours?.type === "generer" && Array.from({ length: enCours.n }).map((_, i) => <Squelette key={i} />)}
 
             {visibles.map((p) => (
-              <CartePost key={p.id} post={p} challenge={journee.challenge} onMaj={remplacer} notifier={notifier} />
+              <CartePost key={p.id} post={p} journee={journee} onMaj={remplacer} notifier={notifier} />
             ))}
 
             {!enCours && visibles.length === 0 && (
@@ -171,6 +194,23 @@ export default function Studio() {
       {toast && <div className={`toast ${toast.erreur ? "erreur" : ""}`} role="status">{toast.texte}</div>}
     </div>
   );
+}
+
+// --- copie locale (mode sans Supabase) ------------------------------------------
+
+const CLE_LOCALE = "biped-studio-v1";
+function lireLocal(): { journees: Journee[]; posts: Post[] } {
+  try {
+    const b = JSON.parse(localStorage.getItem(CLE_LOCALE) ?? "{}");
+    return { journees: b.journees ?? [], posts: b.posts ?? [] };
+  } catch {
+    return { journees: [], posts: [] };
+  }
+}
+function ecrireLocal(b: { journees: Journee[]; posts: Post[] }) {
+  try {
+    localStorage.setItem(CLE_LOCALE, JSON.stringify(b));
+  } catch {}
 }
 
 // --- éléments ----------------------------------------------------------------
@@ -413,7 +453,7 @@ function Vide({ filtre, aucunPost, onGenerer }: { filtre: Filtre; aucunPost: boo
   );
 }
 
-function CartePost({ post, challenge, onMaj, notifier }: { post: Post; challenge: string; onMaj: (p: Post) => void; notifier: (t: string, e?: boolean) => void }) {
+function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Journee; onMaj: (p: Post) => void; notifier: (t: string, e?: boolean) => void }) {
   const [edition, setEdition] = useState(false);
   const [titre, setTitre] = useState(post.titre);
   const [texte, setTexte] = useState(post.texte);
@@ -432,7 +472,7 @@ function CartePost({ post, challenge, onMaj, notifier }: { post: Post; challenge
   async function maj(champs: Partial<Post>, message?: string) {
     setOccupe("maj");
     try {
-      const r = await fetch(`/api/posts/${post.id}`, { method: "PATCH", body: JSON.stringify(champs) });
+      const r = await fetch(`/api/posts/${post.id}`, { method: "PATCH", body: JSON.stringify({ ...champs, post }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.erreur);
       onMaj(j);
@@ -449,7 +489,7 @@ function CartePost({ post, challenge, onMaj, notifier }: { post: Post; challenge
   async function regenerer() {
     setOccupe("regen");
     try {
-      const r = await fetch(`/api/posts/${post.id}/regenerer`, { method: "POST" });
+      const r = await fetch(`/api/posts/${post.id}/regenerer`, { method: "POST", body: JSON.stringify({ post, faits: journee.faits }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.erreur);
       onMaj(j);
@@ -474,7 +514,7 @@ function CartePost({ post, challenge, onMaj, notifier }: { post: Post; challenge
         <span className="avatar"><Pictogramme taille={18} /></span>
         <div className="post-auteur">
           <b>biped</b>
-          <span>{challenge}</span>
+          <span>{journee.challenge}</span>
         </div>
         <span className="etiquette-idee">{idee?.emoji} {idee?.nom ?? post.idee}</span>
         <span className={`statut ${post.statut}`}>{STATUTS[post.statut]}</span>

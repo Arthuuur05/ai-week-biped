@@ -17,7 +17,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     champs.statut = corps.statut;
   }
   try {
-    return Response.json(await modifierPost(id, champs));
+    return Response.json(await modifierPost(id, champs, corps.post));
   } catch (e) {
     return Response.json({ erreur: e instanceof Error ? e.message : "Erreur" }, { status: 404 });
   }

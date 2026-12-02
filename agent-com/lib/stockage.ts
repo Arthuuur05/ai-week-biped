@@ -128,12 +128,17 @@ export async function lirePost(id: string): Promise<Post | null> {
   return (await lire()).posts.find((p) => p.id === id) ?? null;
 }
 
-export async function modifierPost(id: string, champs: Partial<Pick<Post, "titre" | "texte" | "texte_ia" | "statut" | "commentaire">>): Promise<Post> {
+export async function modifierPost(
+  id: string,
+  champs: Partial<Pick<Post, "titre" | "texte" | "texte_ia" | "statut" | "commentaire">>,
+  secours?: Post, // copie envoyée par le navigateur si le serveur a perdu le post (mode sans base)
+): Promise<Post> {
   const maj = { ...champs, modifie_le: new Date().toISOString() };
   const sb = await base();
   if (sb) return verifier(await sb.from(T_POSTS).update(maj).eq("id", id).select().single()) as Post;
   const b = await lire();
-  const i = b.posts.findIndex((p) => p.id === id);
+  let i = b.posts.findIndex((p) => p.id === id);
+  if (i < 0 && secours?.id === id) i = b.posts.push(secours) - 1;
   if (i < 0) throw new Error("Post introuvable");
   b.posts[i] = { ...b.posts[i], ...maj };
   await ecrire(b);
