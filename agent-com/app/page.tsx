@@ -1,9 +1,13 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import type { FaitsDuJour } from "@/lib/faits";
+import type { Post } from "@/lib/stockage";
+
+type Reponse = { faits: FaitsDuJour; posts: Post[]; ia: boolean };
 
 export default function Page() {
-  const [res, setRes] = useState<FaitsDuJour | null>(null);
+  const [res, setRes] = useState<Reponse | null>(null);
   const [erreur, setErreur] = useState("");
   const [chargement, setChargement] = useState(false);
 
@@ -11,45 +15,93 @@ export default function Page() {
     e.preventDefault();
     setChargement(true);
     setErreur("");
-    const r = await fetch("/api/faits", { method: "POST", body: new FormData(e.currentTarget) });
-    const json = await r.json();
-    setChargement(false);
-    if (!r.ok) return setErreur(json.erreur);
-    setRes(json);
+    try {
+      const r = await fetch("/api/generer", { method: "POST", body: new FormData(e.currentTarget) });
+      const json = await r.json();
+      if (!r.ok) throw new Error(json.erreur);
+      setRes(json);
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    } finally {
+      setChargement(false);
+    }
   }
 
   return (
-    <main>
-      <h1>Agent de com biped</h1>
-      <p>Dépose l&apos;export Excel du challenge : l&apos;agent calcule les faits du jour qui serviront aux posts.</p>
-      <form onSubmit={envoyer} style={{ display: "grid", gap: 12, margin: "24px 0" }}>
-        <input type="file" name="export" accept=".xlsx" required />
-        <label>
-          Jour : <input type="date" name="jour" defaultValue={new Date().toISOString().slice(0, 10)} />
-        </label>
-        <label>
-          <input type="checkbox" name="prenoms" /> Autoriser les prénoms (sinon seulement les équipes)
-        </label>
-        <button type="submit" disabled={chargement}>{chargement ? "Calcul…" : "Calculer les faits du jour"}</button>
-      </form>
-      {erreur && <p style={{ color: "crimson" }}>{erreur}</p>}
+    <>
+      <h1>Posts du jour</h1>
+      <p className="sous">Dépose l&apos;export Excel du challenge : l&apos;agent calcule les faits du jour et propose des posts à valider.</p>
+
+      <div className="carte">
+        <form className="grille" onSubmit={envoyer}>
+          <label>
+            Export du challenge (.xlsx)
+            <input type="file" name="export" accept=".xlsx" required />
+          </label>
+          <label>
+            Jour
+            <input type="date" name="jour" defaultValue={new Date().toISOString().slice(0, 10)} />
+          </label>
+          <label>
+            Nombre de posts
+            <select name="nb" defaultValue="2">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </label>
+          <label className="case">
+            <input type="checkbox" name="prenoms" /> Autoriser les prénoms (sinon seulement les équipes)
+          </label>
+          <div>
+            <button className="principal" type="submit" disabled={chargement}>
+              {chargement ? "Rédaction en cours…" : "Générer les posts"}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {erreur && <p className="erreur">{erreur}</p>}
+
       {res && (
-        <section>
+        <>
+          {!res.ia && (
+            <div className="note">
+              Pas de clé API Claude configurée : les posts ci-dessous sont des brouillons qui listent les faits. Ajoute
+              <code> ANTHROPIC_API_KEY</code> dans les variables d&apos;environnement pour la vraie rédaction.
+            </div>
+          )}
           <h2>
-            {res.challenge} : jour {res.numeroJour} sur {res.dureeJours}
+            {res.faits.challenge} · jour {res.faits.numeroJour} sur {res.faits.dureeJours}
           </h2>
-          <p style={{ color: "#666" }}>Export du {res.exporteLe}. Les chiffres cumulés sont arrêtés à cette date.</p>
-          <ul>
-            {res.faits.map((f, i) => (
-              <li key={i} style={{ marginBottom: 12 }}>
-                <strong>{f.titre}</strong>
-                <br />
-                <code style={{ fontSize: 13 }}>{JSON.stringify(f.chiffres)}</code>
-              </li>
-            ))}
-          </ul>
-        </section>
+          <p className="sous">Export du {res.faits.exporteLe}. Les chiffres cumulés sont arrêtés à cette heure-là.</p>
+          {res.posts.map((p) => (
+            <div className="carte" key={p.id}>
+              <div className="entete-post">
+                <strong>{p.titre}</strong>
+                <span className="badge a_valider">à valider</span>
+              </div>
+              <div className="texte-post">{p.texte}</div>
+            </div>
+          ))}
+          <p>
+            <Link href="/validation">→ Relire, modifier et valider ces posts</Link>
+          </p>
+          <details className="carte">
+            <summary>Les {res.faits.faits.length} faits calculés</summary>
+            <ul>
+              {res.faits.faits.map((f, i) => (
+                <li key={i}>
+                  <strong>{f.titre}</strong>
+                  <br />
+                  <code>{JSON.stringify(f.chiffres)}</code>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
       )}
-    </main>
+    </>
   );
 }

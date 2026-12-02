@@ -9,10 +9,13 @@
     "faits": "tsx scripts/faits.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
+    "@supabase/supabase-js": "2.120.0",
     "exceljs": "4.4.0",
     "next": "15.5.29",
     "react": "19.1.10",
-    "react-dom": "19.1.10"
+    "react-dom": "19.1.10",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.18.6",

@@ -12,3 +12,10 @@ mapping_prive*
 .env.*
 __pycache__/
 .DS_Store
+
+# Agent de com : historique local des posts
+.data/
+.next/
+node_modules/
+next-env.d.ts
+!.env.example
