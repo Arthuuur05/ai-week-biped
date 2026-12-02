@@ -97,8 +97,8 @@ async function envoyerResend(cle: string, a: string, sujet: string, corps: strin
 }
 
 export async function envoyerEmail(a: string, nom: string, sujet: string, corps: string, pied = "Envoyé depuis le Studio biped") {
-  if (process.env.RESEND_API_KEY) return envoyerResend(process.env.RESEND_API_KEY, a, sujet, corps, pied);
-  const cle = process.env.BREVO_API_KEY;
+  if (process.env.RESEND_API_KEY) return envoyerResend(process.env.RESEND_API_KEY.trim().replace(/^["']|["']$/g, ""), a, sujet, corps, pied);
+  const cle = process.env.BREVO_API_KEY?.trim();
   const de = process.env.EMAIL_EXPEDITEUR;
   if (!cle || !de) throw new NonConfigure("L'envoi d'emails n'est pas encore branché");
   const r = await appeler("Brevo", "https://api.brevo.com/v3/smtp/email", {
