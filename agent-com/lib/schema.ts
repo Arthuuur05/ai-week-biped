@@ -30,6 +30,7 @@ create table if not exists posts_com (
 create index if not exists posts_com_challenge_jour on posts_com (challenge, jour);
 alter table journees_com enable row level security;
 alter table posts_com enable row level security;
+grant select, insert, update, delete on table journees_com, posts_com to service_role;
 notify pgrst, 'reload schema';
 `;
 

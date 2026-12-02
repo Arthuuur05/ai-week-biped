@@ -31,3 +31,6 @@ create index if not exists posts_com_challenge_jour on posts_com (challenge, jou
 
 alter table journees_com enable row level security;
 alter table posts_com enable row level security;
+-- Les nouveaux projets Supabase n'ouvrent plus les tables à l'API par défaut.
+grant select, insert, update, delete on table journees_com, posts_com to service_role;
+notify pgrst, 'reload schema';
