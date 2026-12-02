@@ -8,8 +8,9 @@ import Visuel from "./Visuel";
 import { visuelPour } from "@/lib/visuels";
 import type { Alerte } from "@/lib/alertes";
 import { emailsDuJour, type Email } from "@/lib/emails";
+import { Connexions, DiffusionProvider, PastilleMode, useDiffusion } from "./Diffusion";
 
-type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; connecteurs?: { slack: boolean; email: boolean }; erreur?: string };
+type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; connecteurs?: { push: boolean; slack: boolean; email: boolean; hubspot: boolean; webhook: boolean; base: boolean }; erreur?: string };
 type Filtre = Statut | "tous";
 
 const STATUTS: Record<Statut, string> = { a_valider: "À valider", valide: "Validé", refuse: "Refusé", publie: "Publié" };
@@ -28,7 +29,7 @@ export default function Studio() {
   const [enCours, setEnCours] = useState<{ type: "import" | "generer"; n: number } | null>(null);
   const [toast, setToast] = useState<{ texte: string; erreur?: boolean } | null>(null);
   const [menuIdees, setMenuIdees] = useState(false);
-  const [vue, setVue] = useState<"posts" | "notifs" | "emails">("posts");
+  const [vue, setVue] = useState<"posts" | "notifs" | "emails" | "connexions">("posts");
 
   const notifier = useCallback((texte: string, erreur = false) => {
     setToast({ texte, erreur });
@@ -122,6 +123,7 @@ export default function Studio() {
   if (!etat) return <Chargement />;
 
   return (
+    <DiffusionProvider connecteurs={etat.connecteurs}>
     <div className="app">
       <header className="entete">
         <div className="entete-int">
@@ -130,6 +132,7 @@ export default function Studio() {
             <span className="sep" />
             <span className="produit">Studio de posts</span>
           </div>
+          {journee && <PastilleMode onClick={() => setVue("connexions")} />}
         </div>
       </header>
 
@@ -157,11 +160,14 @@ export default function Studio() {
               <button className={vue === "emails" ? "actif" : ""} onClick={() => setVue("emails")}>
                 ✉️ Emails perso <span className="compteur">{journee.faits.instantane?.membres.length ?? 0}</span>
               </button>
+              <button className={vue === "connexions" ? "actif" : ""} onClick={() => setVue("connexions")}>🔌 Connexions</button>
             </nav>
-            {vue === "emails" ? (
-              <Emails journee={journee} notifier={notifier} envoiActif={!!etat.connecteurs?.email} />
+            {vue === "connexions" ? (
+              <Connexions journee={journee} notifier={notifier} />
+            ) : vue === "emails" ? (
+              <Emails journee={journee} notifier={notifier} />
             ) : vue === "notifs" ? (
-              <Notifications alertes={(journee.faits.alertes ?? []) as Alerte[]} comparaison={!!journee.faits.precedent} notifier={notifier} />
+              <Notifications alertes={(journee.faits.alertes ?? []) as Alerte[]} comparaison={!!journee.faits.precedent} notifier={notifier} onReglages={() => setVue("connexions")} />
             ) : (<>
             <div className="barre-outils">
               <div>
@@ -182,7 +188,7 @@ export default function Studio() {
             </div>
 
             <nav className="segments" aria-label="Filtrer les posts">
-              {(["a_valider", "valide", "refuse", "tous"] as Filtre[]).map((f) => (
+              {(["a_valider", "valide", "publie", "refuse", "tous"] as Filtre[]).map((f) => (
                 <button key={f} className={filtre === f ? "actif" : ""} onClick={() => setFiltre(f)}>
                   {f === "tous" ? "Tous" : STATUTS[f]} <span className="compteur">{compte(f)}</span>
                 </button>
@@ -192,7 +198,7 @@ export default function Studio() {
             {enCours?.type === "generer" && Array.from({ length: enCours.n }).map((_, i) => <Squelette key={i} />)}
 
             {visibles.map((p) => (
-              <CartePost key={p.id} post={p} journee={journee} onMaj={remplacer} notifier={notifier} slack={!!etat.connecteurs?.slack} />
+              <CartePost key={p.id} post={p} journee={journee} onMaj={remplacer} notifier={notifier} />
             ))}
 
             {!enCours && visibles.length === 0 && (
@@ -209,6 +215,7 @@ export default function Studio() {
 
       {toast && <div className={`toast ${toast.erreur ? "erreur" : ""}`} role="status">{toast.texte}</div>}
     </div>
+    </DiffusionProvider>
   );
 }
 
@@ -231,22 +238,22 @@ function ecrireLocal(b: { journees: Journee[]; posts: Post[] }) {
 
 // --- éléments ----------------------------------------------------------------
 
-function Emails({ journee, notifier, envoiActif }: { journee: Journee; notifier: (t: string, e?: boolean) => void; envoiActif: boolean }) {
+function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string, e?: boolean) => void }) {
+  const { reglages, diffuser } = useDiffusion();
+  const demo = reglages.mode === "demo";
   const emails = useMemo(() => emailsDuJour(journee.faits), [journee]);
   const [ouvert, setOuvert] = useState<string | null>(null);
   const [envoyes, setEnvoyes] = useState<Set<string>>(new Set());
   const [confirmer, setConfirmer] = useState(false);
   const [envoi, setEnvoi] = useState(false);
-  const aEnvoyer = emails.filter((e) => e.email && !envoyes.has(e.pour));
+  const aEnvoyer = emails.filter((e) => (demo || e.email) && !envoyes.has(e.pour));
   async function envoyer(liste: Email[]) {
     setEnvoi(true);
     try {
-      const r = await fetch("/api/email", { method: "POST", body: JSON.stringify({ emails: liste }) });
-      const j = await r.json();
-      const ok = (j.resultats ?? []).filter((x: { ok: boolean }) => x.ok).map((x: { a: string }) => x.a);
-      setEnvoyes((s) => new Set([...s, ...liste.filter((e) => ok.includes(e.email)).map((e) => e.pour)]));
-      if (!r.ok) throw new Error(j.erreur ?? j.resultats?.[0]?.erreur);
-      notifier(ok.length > 1 ? `${ok.length} emails envoyés` : "Email envoyé");
+      const pied = `${journee.challenge} · jour ${journee.numero_jour}`;
+      const b = await diffuser("email", liste.map((e) => ({ ...e, pied })), { titres: liste.map((e) => ({ titre: e.sujet, pour: e.pour })) });
+      setEnvoyes((s) => new Set([...s, ...liste.map((e) => e.pour)]));
+      notifier(b.simule ? `Envoi simulé : branche Brevo dans Connexions pour l'envoi réel` : demo ? `${b.ok} email${b.ok > 1 ? "s" : ""} envoyé${b.ok > 1 ? "s" : ""} vers ${reglages.emailTest}` : `${b.ok} email${b.ok > 1 ? "s" : ""} envoyé${b.ok > 1 ? "s" : ""}`);
     } catch (e) {
       notifier(e instanceof Error ? e.message : "Envoi impossible", true);
     } finally {
@@ -260,6 +267,7 @@ function Emails({ journee, notifier, envoiActif }: { journee: Journee; notifier:
   }
   if (!emails.length)
     return <div className="vide"><p>Réimporte l&apos;export pour préparer les emails personnalisés.</p></div>;
+  const lot = demo ? aEnvoyer.filter((e, i) => aEnvoyer.findIndex((x) => x.scenario === e.scenario) === i) : aEnvoyer; // en démo : un exemple par profil
   return (
     <section className="emails">
       <div className="barre-outils">
@@ -268,17 +276,21 @@ function Emails({ journee, notifier, envoiActif }: { journee: Journee; notifier:
           <h1>Emails perso</h1>
         </div>
       </div>
-      <p className="notifs-aide">Chaque participant reçoit un message adapté à sa situation : premier pas, relance douce, palier en vue, podium ou maillot jaune. Rien n&apos;est envoyé tout seul : relis, puis {envoiActif ? "envoie en un clic" : "copie ou ouvre l'email dans ta messagerie"}.</p>
-      {envoiActif && aEnvoyer.length > 0 && (
+      <p className="notifs-aide">Chaque participant reçoit un message adapté à sa situation : premier pas, relance douce, palier en vue, podium ou maillot jaune. Rien ne part tout seul : relis, puis envoie en un clic.</p>
+      <div className={`bandeau-mode ${reglages.mode}`}>
+        {demo ? <>🛡️ <span>Mode démo : les emails partent vers <b>{reglages.emailTest || "ton adresse de test (à renseigner dans Connexions)"}</b>, jamais vers les participants.</span></>
+          : <>🚀 <span>Envois réels : chaque email part vers son participant.</span></>}
+      </div>
+      {lot.length > 0 && (
         <div className="envoi-groupe">
           {confirmer ? (
             <>
-              <span>Envoyer {aEnvoyer.length} email{aEnvoyer.length > 1 ? "s" : ""} maintenant ? Ce n&apos;est pas annulable.</span>
-              <button className="bouton primaire" disabled={envoi} onClick={() => envoyer(aEnvoyer)}>{envoi ? "Envoi…" : "Oui, envoyer"}</button>
+              <span>{demo ? `T'envoyer ${lot.length} exemples (un par profil) ?` : `Envoyer ${lot.length} email${lot.length > 1 ? "s" : ""} aux participants ? Ce n'est pas annulable.`}</span>
+              <button className="bouton primaire" disabled={envoi} onClick={() => envoyer(lot)}>{envoi ? "Envoi…" : "Oui, envoyer"}</button>
               <button className="bouton fantome" onClick={() => setConfirmer(false)}>Annuler</button>
             </>
           ) : (
-            <button className="bouton primaire" onClick={() => setConfirmer(true)}>✉️ Envoyer les {aEnvoyer.length} emails</button>
+            <button className="bouton primaire" onClick={() => setConfirmer(true)}>✉️ {demo ? `M'envoyer ${lot.length} exemples` : `Envoyer les ${lot.length} emails`}</button>
           )}
         </div>
       )}
@@ -293,15 +305,17 @@ function Emails({ journee, notifier, envoiActif }: { journee: Journee; notifier:
             </button>
             {ouvert === e.pour && (
               <div className="email-corps">
-                <p className="email-ligne">À : {e.email ?? "adresse absente de l'export"}</p>
-                <p className="email-ligne">Objet : <b>{e.sujet}</b></p>
-                <pre>{e.corps}</pre>
+                <div className="apercu-mail">
+                  <div className="am-bandeau"><span>biped · challenge</span><b>{e.sujet}</b></div>
+                  <pre>{e.corps}</pre>
+                  <div className="am-filet" />
+                  <p className="am-pied">{journee.challenge} · jour {journee.numero_jour}</p>
+                </div>
+                <p className="email-ligne">À : {demo ? <><s>{e.email ?? "adresse absente"}</s> → {reglages.emailTest || "ton adresse de test"}</> : e.email ?? "adresse absente de l'export"}</p>
                 <div className="post-actions">
-                  {e.email && envoiActif && (
-                    <button className="bouton primaire" disabled={envoi || envoyes.has(e.pour)} onClick={() => envoyer([e])}>{envoyes.has(e.pour) ? "✓ Envoyé" : "Envoyer"}</button>
-                  )}
-                  {e.email && (
-                    <a className={`bouton ${envoiActif ? "secondaire" : "primaire"}`} href={`mailto:${e.email}?subject=${encodeURIComponent(e.sujet)}&body=${encodeURIComponent(e.corps)}`}>Ouvrir dans ma messagerie</a>
+                  <button className="bouton primaire" disabled={envoi || envoyes.has(e.pour) || (!demo && !e.email)} onClick={() => envoyer([e])}>{envoyes.has(e.pour) ? "✓ Envoyé" : demo ? "M'envoyer cet email" : "Envoyer"}</button>
+                  {e.email && !demo && (
+                    <a className="bouton secondaire" href={`mailto:${e.email}?subject=${encodeURIComponent(e.sujet)}&body=${encodeURIComponent(e.corps)}`}>Ouvrir dans ma messagerie</a>
                   )}
                   <button className="bouton secondaire" onClick={() => copier(e)}>Copier</button>
                 </div>
@@ -314,8 +328,24 @@ function Emails({ journee, notifier, envoiActif }: { journee: Journee; notifier:
   );
 }
 
-function Notifications({ alertes, comparaison, notifier }: { alertes: Alerte[]; comparaison: boolean; notifier: (t: string, e?: boolean) => void }) {
+function Notifications({ alertes, comparaison, notifier, onReglages }: { alertes: Alerte[]; comparaison: boolean; notifier: (t: string, e?: boolean) => void; onReglages: () => void }) {
+  const { reglages, pousserNotifs } = useDiffusion();
+  const demo = reglages.mode === "demo";
   const [cible, setCible] = useState<"perso" | "tous">("perso");
+  const [poussees, setPoussees] = useState<Set<string>>(new Set());
+  const [envoi, setEnvoi] = useState("");
+  async function pousser(liste: Alerte[], cle: string) {
+    setEnvoi(cle);
+    try {
+      const b = await pousserNotifs(liste);
+      setPoussees((s) => new Set([...s, ...liste.map((a) => a.id)]));
+      notifier(b.simule ? "Envoi simulé : l'appli biped n'est pas encore branchée" : demo ? `${liste.length > 1 ? `${liste.length} notifications envoyées` : "Notification envoyée"} sur ton téléphone 📲` : `${liste.length > 1 ? `${liste.length} notifications poussées` : "Notification poussée"}`);
+    } catch (e) {
+      notifier(e instanceof Error ? e.message : "Envoi impossible", true);
+    } finally {
+      setEnvoi("");
+    }
+  }
   const visibles = alertes.filter((a) => a.cible === cible);
   async function copier(a: Alerte) {
     try { await navigator.clipboard.writeText(`${a.emoji} ${a.titre}\n${a.message}`); notifier(a.pour ? `Notification pour ${a.pour} copiée` : "Notification copiée"); }
@@ -335,10 +365,21 @@ function Notifications({ alertes, comparaison, notifier }: { alertes: Alerte[]; 
           : "Premier import du jour : réimporte un export plus tard dans la journée pour détecter les dépassements (« tu n'es plus n°1 du jour »)."}
         {" "}2 notifications perso maximum par personne.
       </p>
+      <div className={`bandeau-mode ${reglages.mode}`}>
+        {demo ? <>📲 <span>Mode démo : chaque notification arrive sur <b>ton téléphone</b> (canal {reglages.topic}). <button className="lien" onClick={onReglages}>Brancher mon téléphone</button></span></>
+          : <>🚀 <span>Envois réels : les notifications perso partent dans l&apos;appli biped, les collectives aussi en push.</span></>}
+      </div>
       <nav className="segments" aria-label="Destinataires">
         <button className={cible === "perso" ? "actif" : ""} onClick={() => setCible("perso")}>Perso <span className="compteur">{alertes.filter((a) => a.cible === "perso").length}</span></button>
         <button className={cible === "tous" ? "actif" : ""} onClick={() => setCible("tous")}>Pour tout le monde <span className="compteur">{alertes.filter((a) => a.cible === "tous").length}</span></button>
       </nav>
+      {visibles.some((a) => !poussees.has(a.id)) && (
+        <div className="envoi-groupe">
+          <button className="bouton primaire" disabled={!!envoi} onClick={() => pousser(visibles.filter((a) => !poussees.has(a.id)), "tout")}>
+            {envoi === "tout" ? <><span className="rouage" /> Envoi…</> : <>📲 Pousser {visibles.filter((a) => !poussees.has(a.id)).length > 1 ? `les ${visibles.filter((a) => !poussees.has(a.id)).length} notifications` : "la notification"}</>}
+          </button>
+        </div>
+      )}
       {visibles.length === 0 && <div className="vide"><p>{cible === "tous" ? "Aucun changement de leader depuis l'import précédent." : "Aucune notification perso pour cet import."}</p></div>}
       <div className="liste-notifs">
         {visibles.map((a) => (
@@ -350,7 +391,10 @@ function Notifications({ alertes, comparaison, notifier }: { alertes: Alerte[]; 
             </div>
             <div className="notif-pied">
               <span className="pour">{a.pour ? <>Pour <b>{a.pour}</b> · {a.equipe}</> : "Tous les participants"}</span>
-              <button className="bouton fantome" onClick={() => copier(a)}>Copier</button>
+              <span className="notif-boutons">
+                <button className="bouton fantome" onClick={() => copier(a)}>Copier</button>
+                <button className="bouton secondaire" disabled={!!envoi || poussees.has(a.id)} onClick={() => pousser([a], a.id)}>{poussees.has(a.id) ? "✓ Poussée" : envoi === a.id ? "Envoi…" : "📲 Pousser"}</button>
+              </span>
             </div>
           </article>
         ))}
@@ -589,7 +633,8 @@ function Vide({ filtre, aucunPost, onGenerer }: { filtre: Filtre; aucunPost: boo
   );
 }
 
-function CartePost({ post, journee, onMaj, notifier, slack }: { post: Post; journee: Journee; onMaj: (p: Post) => void; notifier: (t: string, e?: boolean) => void; slack: boolean }) {
+function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Journee; onMaj: (p: Post) => void; notifier: (t: string, e?: boolean) => void }) {
+  const { publierPost } = useDiffusion();
   const [edition, setEdition] = useState(false);
   const [titre, setTitre] = useState(post.titre);
   const [texte, setTexte] = useState(post.texte);
@@ -649,15 +694,14 @@ function CartePost({ post, journee, onMaj, notifier, slack }: { post: Post; jour
     notifier("Post copié, prêt à coller");
   }
 
-  async function versSlack() {
+  async function publier() {
     setOccupe("maj");
     try {
-      const r = await fetch("/api/slack", { method: "POST", body: JSON.stringify({ titre: post.titre, texte: post.texte, contexte: `${journee.challenge} · jour ${journee.numero_jour}` }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.erreur);
-      notifier("Post envoyé sur Slack");
+      const msg = await publierPost({ titre: post.titre, texte: post.texte, contexte: `${journee.challenge} · jour ${journee.numero_jour}`, idee: post.idee });
+      setOccupe("");
+      await maj({ statut: "publie" }, msg);
     } catch (e) {
-      notifier(e instanceof Error ? e.message : "Envoi impossible", true);
+      notifier(e instanceof Error ? e.message : "Publication impossible", true);
     } finally {
       setOccupe("");
     }
@@ -715,20 +759,20 @@ function CartePost({ post, journee, onMaj, notifier, slack }: { post: Post; jour
           </>
         ) : (
           <>
-            {post.statut !== "valide" && (
+            {(post.statut === "a_valider" || post.statut === "refuse") && (
               <button className="bouton primaire" disabled={!!occupe} onClick={() => maj({ statut: "valide" }, "Post validé")}>✓ Valider</button>
             )}
-            {post.statut === "valide" && (
-              <button className="bouton primaire" onClick={copier}>Copier le post</button>
+            {(post.statut === "valide" || post.statut === "publie") && (
+              <button className={`bouton ${post.statut === "publie" ? "primaire" : "secondaire"}`} onClick={copier}>Copier le post</button>
             )}
-            {post.statut === "valide" && slack && (
-              <button className="bouton secondaire" disabled={!!occupe} onClick={versSlack}>Envoyer sur Slack</button>
+            {post.statut === "valide" && (
+              <button className="bouton primaire publier" disabled={!!occupe} onClick={publier}>📣 Publier</button>
             )}
             <button className="bouton secondaire" disabled={!!occupe} onClick={() => setEdition(true)}>Modifier</button>
             <button className="bouton secondaire" disabled={!!occupe} onClick={regenerer}>
               {occupe === "regen" ? <><span className="rouage" /> Réécriture…</> : "↻ Autre version"}
             </button>
-            {post.statut !== "valide" && <button className="bouton fantome" onClick={copier}>Copier</button>}
+            {(post.statut === "a_valider" || post.statut === "refuse") && <button className="bouton fantome" onClick={copier}>Copier</button>}
             {post.statut !== "refuse" && !refus && <button className="bouton fantome danger-texte" onClick={() => setRefus(true)}>Refuser</button>}
             {post.statut !== "a_valider" && <button className="bouton fantome" onClick={() => maj({ statut: "a_valider" })}>Remettre à valider</button>}
           </>
