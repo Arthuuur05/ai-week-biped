@@ -31,11 +31,12 @@ function supabase() {
 }
 
 export function modeStockage() {
-  return supabase() ? "Supabase" : "fichier local";
+  return supabase() ? "Supabase" : process.env.VERCEL ? "temporaire (Supabase pas encore branché)" : "fichier local";
 }
 
 // --- fichier local ---
-const FICHIER = path.join(process.cwd(), ".data", "posts.json");
+// Sur Vercel seul /tmp est inscriptible, et il est effacé à chaque redémarrage : y brancher Supabase.
+const FICHIER = process.env.VERCEL ? "/tmp/agent-com/posts.json" : path.join(process.cwd(), ".data", "posts.json");
 async function lireLocal(): Promise<Post[]> {
   try {
     return JSON.parse(await fs.readFile(FICHIER, "utf8"));
