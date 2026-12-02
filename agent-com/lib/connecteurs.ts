@@ -11,7 +11,7 @@ export function connecteurs() {
   return {
     push: true,
     slack: Boolean(process.env.SLACK_WEBHOOK_URL),
-    email: Boolean(process.env.BREVO_API_KEY && process.env.EMAIL_EXPEDITEUR),
+    email: Boolean(process.env.RESEND_API_KEY || (process.env.BREVO_API_KEY && process.env.EMAIL_EXPEDITEUR)),
     hubspot: Boolean(process.env.HUBSPOT_TOKEN),
     webhook: Boolean(process.env.WEBHOOK_URL),
     base: Boolean(process.env.SUPABASE_URL || process.env.POSTGRES_URL),
@@ -85,7 +85,19 @@ export function emailHtml(sujet: string, corps: string, pied: string) {
 </table></td></tr></table></body></html>`;
 }
 
+// Resend (gratuit, sans vérification) : sans domaine vérifié, il n'envoie qu'à l'adresse du compte, parfait pour la démo.
+async function envoyerResend(cle: string, a: string, sujet: string, corps: string, pied: string) {
+  const nom = process.env.EMAIL_NOM_EXPEDITEUR ?? "biped";
+  const r = await appeler("Resend", "https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${cle}` },
+    body: JSON.stringify({ from: `${nom} <${process.env.RESEND_EXPEDITEUR ?? "onboarding@resend.dev"}>`, to: [a], subject: sujet, text: corps, html: emailHtml(sujet, corps, pied) }),
+  });
+  if (!r.ok) throw new Error(`L'envoi a échoué (${r.status}) : ${(await r.text()).slice(0, 200)}`);
+}
+
 export async function envoyerEmail(a: string, nom: string, sujet: string, corps: string, pied = "Envoyé depuis le Studio biped") {
+  if (process.env.RESEND_API_KEY) return envoyerResend(process.env.RESEND_API_KEY, a, sujet, corps, pied);
   const cle = process.env.BREVO_API_KEY;
   const de = process.env.EMAIL_EXPEDITEUR;
   if (!cle || !de) throw new NonConfigure("L'envoi d'emails n'est pas encore branché");
