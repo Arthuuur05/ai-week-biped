@@ -1,12 +1,19 @@
 "use client";
 // Visuel 1080×1350 (format fil d'actu) aux couleurs de biped, téléchargeable en PNG.
-import { useRef, useState } from "react";
+// Plusieurs formats (gros chiffre, duel, podium) et thèmes ; « Autre style » les fait tourner.
+import { useMemo, useRef, useState } from "react";
 import type { Visuel as V } from "@/lib/visuels";
 
 const ACCENTS = { vert: "#4ade80", violet: "#a89cf7", jaune: "#fbbf24", rose: "#f472b6" };
 const POLICE = "'Helvetica Neue', Helvetica, Arial, sans-serif";
 
-// Coupe un texte en lignes d'environ `max` caractères (au plus `nb` lignes).
+type Theme = { id: string; fond: string; halo: string; halo2Opacite: number; texte: string; doux: string; carte: string; accent?: string };
+const THEMES: Theme[] = [
+  { id: "nuit", fond: "#050816", halo: "#6650d8", halo2Opacite: 0.22, texte: "#ffffff", doux: "#cbd5e1", carte: "rgba(255,255,255,.06)" },
+  { id: "violet", fond: "#2a1385", halo: "#7c6af0", halo2Opacite: 0.12, texte: "#ffffff", doux: "#ddd6fe", carte: "rgba(255,255,255,.1)", accent: "#4ade80" },
+  { id: "energie", fond: "#04130b", halo: "#22a447", halo2Opacite: 0.3, texte: "#ffffff", doux: "#bbf7d0", carte: "rgba(255,255,255,.07)", accent: "#4ade80" },
+];
+
 function couper(t: string, max: number, nb: number): string[] {
   const mots = t.split(/\s+/);
   const lignes: string[] = [];
@@ -18,6 +25,8 @@ function couper(t: string, max: number, nb: number): string[] {
   if (lignes.length > nb) { lignes.length = nb; lignes[nb - 1] = lignes[nb - 1].replace(/.{0,2}$/, "…"); }
   return lignes;
 }
+const fr = (v: number) => v.toLocaleString("fr-FR");
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 const LOGO = [
   "M43.8533 26.8949C41.1883 26.8949 38.8415 25.7812 37.4493 23.6333L36.8527 26.4574H31.5625L36.6141 0.284799H41.5861L39.9552 8.87641C41.3872 7.00694 43.6146 6.17165 45.8023 6.17165C50.7743 6.17165 54.1155 10.1492 54.1155 15.1212C54.1155 21.4059 50.0981 26.8949 43.8533 26.8949ZM43.3362 21.9229C46.4785 21.9229 48.7457 19.3375 48.7457 15.8372C48.7457 13.0131 46.7569 11.1039 44.1715 11.1039C40.8303 11.1039 38.8017 14.0473 38.8017 17.2294C38.8017 19.8148 40.5121 21.9229 43.3362 21.9229Z",
@@ -32,16 +41,19 @@ const PICTO = [
   "M8.21064 0.75751L1.4707 7.50816L5.63528 9.7328L8.4776 6.66697C8.93207 6.17678 9.6556 6.04552 10.2533 6.34484L17.1935 9.82045C17.7558 10.1021 18.434 10.0039 18.8934 9.57445L26.4582 2.50272L21.7383 0.27808L18.3275 3.46655C17.8734 3.89113 17.2047 3.99234 16.6452 3.72119L9.93021 0.466838C9.35364 0.187409 8.66333 0.304098 8.21064 0.75751Z",
 ];
 
+type Mode = "chiffre" | "duel" | "podium";
+
 export default function Visuel({ v, jour, challenge, nomFichier }: { v: V; jour: string; challenge: string; nomFichier: string }) {
   const ref = useRef<SVGSVGElement>(null);
   const [occupe, setOccupe] = useState(false);
-  const accent = ACCENTS[v.accent];
-  const titre = couper(v.titre, 16, 2);
-  const tailleTitre = titre.some((l) => l.length > 12) ? 92 : 112;
-  const tailleChiffre = v.chiffre.length > 7 ? 180 : v.chiffre.length > 5 ? 220 : 260;
-  const yChiffre = 360 + titre.length * tailleTitre + Math.round(tailleChiffre * 0.82) + 34;
-  const nbLignes = Math.min(3, v.lignes.length);
-  const yLignes = Math.max(yChiffre + 120, 1210 - nbLignes * 92);
+  const styles = useMemo(() => {
+    const modes: Mode[] = [...(v.duel ? ["duel" as Mode] : []), ...(v.podium ? ["podium" as Mode] : []), "chiffre"];
+    return modes.flatMap((m) => THEMES.map((t) => ({ mode: m, theme: t })));
+  }, [v]);
+  const [i, setI] = useState(() => (hash(nomFichier) % THEMES.length));
+  const { mode, theme } = styles[i % styles.length];
+  const accent = theme.accent && v.accent === "violet" ? theme.accent : ACCENTS[v.accent];
+  const idg = `g${hash(nomFichier + i)}`;
 
   async function telecharger() {
     if (!ref.current) return;
@@ -65,63 +77,133 @@ export default function Visuel({ v, jour, challenge, nomFichier }: { v: V; jour:
     }
   }
 
+  const titre = couper(v.titre, mode === "chiffre" ? 16 : 20, mode === "chiffre" ? 2 : 1);
+  const tailleTitre = titre.some((l) => l.length > 12) ? 92 : 112;
+
   return (
     <div className="visuel">
       <svg ref={ref} viewBox="0 0 1080 1350" xmlns="http://www.w3.org/2000/svg" role="img" aria-label={`${v.surtitre} : ${v.titre}, ${v.chiffre} ${v.unite}`}>
         <defs>
-          <radialGradient id="halo" cx="85%" cy="10%" r="75%">
-            <stop offset="0" stopColor="#6650d8" stopOpacity=".75" />
-            <stop offset=".55" stopColor="#471ec6" stopOpacity=".18" />
-            <stop offset="1" stopColor="#050816" stopOpacity="0" />
+          <radialGradient id={`${idg}h`} cx="85%" cy="10%" r="75%">
+            <stop offset="0" stopColor={theme.halo} stopOpacity=".75" />
+            <stop offset=".55" stopColor={theme.halo} stopOpacity=".15" />
+            <stop offset="1" stopColor={theme.fond} stopOpacity="0" />
           </radialGradient>
-          <radialGradient id="halo2" cx="0%" cy="100%" r="60%">
-            <stop offset="0" stopColor={accent} stopOpacity=".22" />
-            <stop offset="1" stopColor="#050816" stopOpacity="0" />
+          <radialGradient id={`${idg}b`} cx="0%" cy="100%" r="60%">
+            <stop offset="0" stopColor={accent} stopOpacity={theme.halo2Opacite} />
+            <stop offset="1" stopColor={theme.fond} stopOpacity="0" />
           </radialGradient>
+          <linearGradient id={`${idg}p`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={accent} />
+            <stop offset="1" stopColor={accent} stopOpacity=".25" />
+          </linearGradient>
         </defs>
-        <rect width="1080" height="1350" fill="#050816" />
-        <rect width="1080" height="1350" fill="url(#halo)" />
-        <rect width="1080" height="1350" fill="url(#halo2)" />
-        <g transform="translate(640 40) scale(17)" fill="#ffffff" opacity=".05">
-          {PICTO.map((d, i) => <path key={i} d={d} />)}
-        </g>
+        <rect width="1080" height="1350" fill={theme.fond} />
+        <rect width="1080" height="1350" fill={`url(#${idg}h)`} />
+        <rect width="1080" height="1350" fill={`url(#${idg}b)`} />
+        <g transform="translate(640 40) scale(17)" fill="#ffffff" opacity=".05">{PICTO.map((d, k) => <path key={k} d={d} />)}</g>
 
-        <g transform="translate(80 90) scale(1.9)" fill="#ffffff">
-          {[...PICTO, ...LOGO].map((d, i) => <path key={i} d={d} />)}
-        </g>
+        <g transform="translate(80 90) scale(1.9)" fill="#ffffff">{[...PICTO, ...LOGO].map((d, k) => <path key={k} d={d} />)}</g>
         <rect x="700" y="86" width="300" height="64" rx="32" fill="none" stroke="rgba(255,255,255,.28)" strokeWidth="2" />
         <text x="850" y="128" textAnchor="middle" fill="#ffffff" fontFamily={POLICE} fontSize="26" fontWeight="700" letterSpacing="2">{jour.toUpperCase()}</text>
 
         <rect x="80" y="262" width="12" height="54" rx="6" fill={accent} />
         <text x="112" y="304" fill={accent} fontFamily={POLICE} fontSize="40" fontWeight="800" letterSpacing="5">{v.surtitre.toUpperCase()}</text>
 
-        {titre.map((l, i) => (
-          <text key={i} x="80" y={360 + (i + 1) * tailleTitre} fill="#ffffff" fontFamily={POLICE} fontSize={tailleTitre} fontWeight="900" letterSpacing="-2">{l}</text>
+        {titre.map((l, k) => (
+          <text key={k} x="80" y={360 + (k + 1) * tailleTitre} fill={theme.texte} fontFamily={POLICE} fontSize={tailleTitre} fontWeight="900" letterSpacing="-2">{l}</text>
         ))}
 
-        <text x="72" y={yChiffre} fill={accent} fontFamily={POLICE} fontSize={tailleChiffre} fontWeight="900" letterSpacing="-6">{v.chiffre}</text>
-        <text x="84" y={yChiffre + 66} fill="#cbd5e1" fontFamily={POLICE} fontSize="38" fontWeight="600">{v.unite}</text>
+        {mode === "chiffre" && <ModeChiffre v={v} y0={360 + titre.length * tailleTitre} accent={accent} theme={theme} />}
+        {mode === "duel" && v.duel && <ModeDuel d={v.duel} y0={360 + titre.length * tailleTitre} accent={accent} theme={theme} />}
+        {mode === "podium" && v.podium && <ModePodium p={v.podium} unite={v.unite.split(" ")[0]} y0={360 + titre.length * tailleTitre} accent={accent} theme={theme} idg={idg} />}
 
-        {v.lignes.slice(0, 3).map((l, i) => {
-          const y = yLignes + i * 92;
-          return (
-            <g key={i}>
-              <rect x="80" y={y} width="920" height="76" rx="22" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.1)" />
-              <circle cx="124" cy={y + 38} r="24" fill={i === 0 ? accent : "rgba(255,255,255,.14)"} />
-              <text x="124" y={y + 48} textAnchor="middle" fill={i === 0 ? "#050816" : "#ffffff"} fontFamily={POLICE} fontSize="28" fontWeight="900">{l.rang}</text>
-              <text x="168" y={y + 49} fill="#ffffff" fontFamily={POLICE} fontSize="32" fontWeight="700">{couper(l.nom, 34, 1)[0]}</text>
-              <text x="976" y={y + 49} textAnchor="end" fill="#ffffff" fontFamily={POLICE} fontSize="32" fontWeight="800">{l.valeur}</text>
-            </g>
-          );
-        })}
-
-        <line x1="80" y1="1250" x2="1000" y2="1250" stroke="rgba(255,255,255,.12)" strokeWidth="2" />
-        <text x="80" y="1296" fill="#94a3b8" fontFamily={POLICE} fontSize="28" fontWeight="600">{couper(challenge, 40, 1)[0]}</text>
+        <line x1="80" y1="1250" x2="1000" y2="1250" stroke="rgba(255,255,255,.14)" strokeWidth="2" />
+        <text x="80" y="1296" fill={theme.doux} fontFamily={POLICE} fontSize="28" fontWeight="600">{couper(challenge, 40, 1)[0]}</text>
         <text x="1000" y="1296" textAnchor="end" fill="#ffffff" fontFamily={POLICE} fontSize="28" fontWeight="800">Bougez, marquez, gagnez</text>
       </svg>
-      <button className="bouton secondaire" onClick={telecharger} disabled={occupe}>
-        {occupe ? "Préparation…" : "⬇ Télécharger le visuel"}
-      </button>
+      <div className="visuel-actions">
+        <button className="bouton secondaire" onClick={telecharger} disabled={occupe}>{occupe ? "Préparation…" : "⬇ Télécharger"}</button>
+        <button className="bouton fantome" onClick={() => setI((x) => x + 1)} title="Changer de format ou de couleurs">↻ Autre style</button>
+      </div>
     </div>
+  );
+}
+
+function ModeChiffre({ v, y0, accent, theme }: { v: V; y0: number; accent: string; theme: Theme }) {
+  const tailleChiffre = v.chiffre.length > 7 ? 180 : v.chiffre.length > 5 ? 220 : 260;
+  const yChiffre = y0 + Math.round(tailleChiffre * 0.82) + 34;
+  const nb = Math.min(3, v.lignes.length);
+  const yLignes = Math.max(yChiffre + 120, 1210 - nb * 92);
+  return (
+    <g>
+      <text x="72" y={yChiffre} fill={accent} fontFamily={POLICE} fontSize={tailleChiffre} fontWeight="900" letterSpacing="-6">{v.chiffre}</text>
+      <text x="84" y={yChiffre + 66} fill={theme.doux} fontFamily={POLICE} fontSize="38" fontWeight="600">{v.unite}</text>
+      {v.lignes.slice(0, 3).map((l, k) => {
+        const y = yLignes + k * 92;
+        return (
+          <g key={k}>
+            <rect x="80" y={y} width="920" height="76" rx="22" fill={theme.carte} stroke="rgba(255,255,255,.1)" />
+            <circle cx="124" cy={y + 38} r="24" fill={k === 0 ? accent : "rgba(255,255,255,.14)"} />
+            <text x="124" y={y + 48} textAnchor="middle" fill={k === 0 ? "#050816" : "#ffffff"} fontFamily={POLICE} fontSize="28" fontWeight="900">{l.rang}</text>
+            <text x="168" y={y + 49} fill="#ffffff" fontFamily={POLICE} fontSize="32" fontWeight="700">{couper(l.nom, 34, 1)[0]}</text>
+            <text x="976" y={y + 49} textAnchor="end" fill="#ffffff" fontFamily={POLICE} fontSize="32" fontWeight="800">{l.valeur}</text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function ModeDuel({ d, y0, accent, theme }: { d: NonNullable<V["duel"]>; y0: number; accent: string; theme: Theme }) {
+  const max = Math.max(d.a.valeur, d.b.valeur, 1);
+  const y = Math.max(y0 + 80, 560);
+  const hMax = 1190 - (y + 300);
+  const col = (x: number, c: { nom: string; valeur: number }, gagnant: boolean) => {
+    const h = Math.max(24, Math.round((c.valeur / max) * hMax));
+    const t = fr(c.valeur);
+    return (
+      <g>
+        <text x={x} y={y + 40} textAnchor="middle" fill={theme.doux} fontFamily={POLICE} fontSize="40" fontWeight="800">{couper(c.nom, 14, 1)[0]}</text>
+        <text x={x} y={y + 150} textAnchor="middle" fill={gagnant ? accent : "#ffffff"} fontFamily={POLICE} fontSize={t.length > 6 ? 80 : t.length > 4 ? 96 : 110} fontWeight="900" letterSpacing="-3">{t}</text>
+        <rect x={x - 150} y={1190 - h} width="300" height={h} rx="26" fill={gagnant ? accent : theme.carte} stroke="rgba(255,255,255,.12)" />
+      </g>
+    );
+  };
+  return (
+    <g>
+      {col(250, d.a, d.a.valeur >= d.b.valeur)}
+      {col(830, d.b, d.b.valeur > d.a.valeur)}
+      <circle cx="540" cy={y + 108} r="58" fill={theme.fond} stroke={accent} strokeWidth="5" />
+      <text x="540" y={y + 126} textAnchor="middle" fill={accent} fontFamily={POLICE} fontSize="46" fontWeight="900" fontStyle="italic">VS</text>
+      <text x="540" y={y + 232} textAnchor="middle" fill="#ffffff" fontFamily={POLICE} fontSize="30" fontWeight="800">{fr(Math.abs(d.a.valeur - d.b.valeur))} {d.unite} d&apos;écart</text>
+    </g>
+  );
+}
+
+function ModePodium({ p, unite, y0, accent, theme, idg }: { p: NonNullable<V["podium"]>; unite: string; y0: number; accent: string; theme: Theme; idg: string }) {
+  const base = 1200;
+  const places = [
+    { r: 2, x: 220, h: 300, c: p[1] },
+    { r: 1, x: 540, h: 420, c: p[0] },
+    { r: 3, x: 860, h: 220, c: p[2] },
+  ].filter((m) => m.c);
+  const top = Math.max(y0 + 60, 520);
+  const echelle = Math.min(1, (base - top - 190) / 420);
+  return (
+    <g>
+      {places.map((m) => {
+        const h = Math.round(m.h * echelle);
+        const yb = base - h;
+        return (
+          <g key={m.r}>
+            <text x={m.x} y={yb - 92} textAnchor="middle" fill={theme.texte} fontFamily={POLICE} fontSize={m.r === 1 ? 50 : 40} fontWeight="900">{couper(m.c!.nom, 12, 1)[0]}</text>
+            <text x={m.x} y={yb - 40} textAnchor="middle" fill={m.r === 1 ? accent : theme.doux} fontFamily={POLICE} fontSize={m.r === 1 ? 40 : 32} fontWeight="800">{fr(m.c!.valeur)} {unite}</text>
+            <rect x={m.x - 140} y={yb} width="280" height={h} rx="20" fill={m.r === 1 ? `url(#${idg}p)` : theme.carte} stroke="rgba(255,255,255,.12)" />
+            <text x={m.x} y={yb + 110} textAnchor="middle" fill={m.r === 1 ? "#050816" : "#ffffff"} fontFamily={POLICE} fontSize="110" fontWeight="900">{m.r}</text>
+          </g>
+        );
+      })}
+    </g>
   );
 }

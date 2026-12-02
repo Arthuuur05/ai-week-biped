@@ -10,12 +10,38 @@ export type Visuel = {
   unite: string; // ce que mesure le chiffre
   lignes: { rang: string; nom: string; valeur: string }[]; // podium ou détails
   accent: "vert" | "violet" | "jaune" | "rose";
+  duel?: { a: { nom: string; valeur: number }; b: { nom: string; valeur: number }; unite: string }; // face-à-face
+  podium?: { nom: string; valeur: number }[]; // 2 ou 3 marches
 };
+
+// Ajoute les formats duel et podium quand les faits le permettent.
+export function enrichir(idee: string, v: Visuel, faits: Fait[]): Visuel {
+  const c = (id: string) => (faits.find((f) => f.id === id)?.chiffres as C | undefined) ?? null;
+  const num = (x: unknown) => Number(x ?? 0);
+  const k = c("classement");
+  if ((idee === "classement_equipes" || idee === "remontada") && k)
+    return { ...v, duel: { a: { nom: String(k.equipe_en_tete), valeur: num(k.points_en_tete) }, b: { nom: String(k.equipe_suivante), valeur: num(k.points_suivante) }, unite: "pts" } };
+  const t = c("top_du_jour");
+  if (idee === "star_du_jour" && t?.second)
+    return { ...v, duel: { a: { nom: String(t.qui), valeur: num(t.points) }, b: { nom: String(t.second), valeur: num(t.points_second) }, unite: "pts" } };
+  const l = c("leader_individuel");
+  if (idee === "maillot_jaune" && l?.second)
+    return { ...v, podium: [{ nom: String(l.qui), valeur: num(l.points) }, { nom: String(l.second), valeur: num(l.points_second) }, ...(l.troisieme ? [{ nom: String(l.troisieme), valeur: num(l.points_troisieme) }] : [])] };
+  const m = c("meilleur_marcheur");
+  if (idee === "meilleur_marcheur" && m?.second)
+    return { ...v, podium: [{ nom: String(m.qui), valeur: num(m.pas) }, { nom: String(m.second), valeur: num(m.pas_second) }, ...(m.troisieme ? [{ nom: String(m.troisieme), valeur: num(m.pas_troisieme) }] : [])] };
+  return v;
+}
 
 type C = Record<string, string | number>;
 const n = (v: unknown) => Number(v ?? 0).toLocaleString("fr-FR");
 
 export function visuelPour(idee: string, faits: Fait[]): Visuel | null {
+  const v = visuelBase(idee, faits);
+  return v ? enrichir(idee, v, faits) : null;
+}
+
+function visuelBase(idee: string, faits: Fait[]): Visuel | null {
   const c = (id: string) => (faits.find((f) => f.id === id)?.chiffres as C | undefined) ?? null;
   const k =
     {
@@ -56,7 +82,7 @@ export function visuelPour(idee: string, faits: Fait[]): Visuel | null {
         ] };
     case "sport_original": {
       const sp = sportFr(x.sports_uniques);
-      return { surtitre: "Sport original", titre: sportFr(x.exemple_sport)[0] ?? "", chiffre: n(x.exemple_duree_min), unite: `minutes · ${x.exemple_qui}`, accent: "rose",
+      return { surtitre: "Sport original", titre: (sportFr(x.exemple_sport)[0] ?? "").replace(/^./, (l) => l.toUpperCase()), chiffre: n(x.exemple_duree_min), unite: `minutes · ${x.exemple_qui}`, accent: "rose",
         lignes: sp.slice(0, 3).map((s) => ({ rang: "★", nom: s.charAt(0).toUpperCase() + s.slice(1), valeur: "nouveau" })) };
     }
     case "point_mi_journee":

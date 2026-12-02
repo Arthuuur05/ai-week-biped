@@ -210,7 +210,7 @@ h1, h2, h3, h4 { letter-spacing: -.01em; }
 .post-contenu { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 20px; align-items: start; }
 .visuel { display: flex; flex-direction: column; gap: 10px; }
 .visuel svg { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--bord); display: block; }
-.visuel .bouton { width: 100%; justify-content: center; }
+
 @media (max-width: 760px) { .post-contenu { grid-template-columns: 1fr; } .visuel { max-width: 360px; } }
 
 /* Onglets Posts / Notifications */
@@ -247,3 +247,6 @@ h1, h2, h3, h4 { letter-spacing: -.01em; }
 .email-corps pre { white-space: pre-wrap; font: inherit; line-height: 1.55; background: var(--fond-2); border: 1px solid var(--bord); border-radius: 12px; padding: 14px; margin: 6px 0; }
 a.bouton { text-decoration: none; display: inline-flex; align-items: center; }
 @media (max-width: 760px) { .email-tete { grid-template-columns: auto minmax(0, 1fr) auto; } .email-sujet { grid-column: 2 / -1; } .email-corps { padding-left: 16px; } }
+.visuel-actions { display: flex; gap: 8px; }
+.visuel-actions .bouton { flex: 1; justify-content: center; }
+.envoi-groupe { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; color: var(--doux); }

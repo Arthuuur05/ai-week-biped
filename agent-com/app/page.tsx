@@ -9,7 +9,7 @@ import { visuelPour } from "@/lib/visuels";
 import type { Alerte } from "@/lib/alertes";
 import { emailsDuJour, type Email } from "@/lib/emails";
 
-type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; erreur?: string };
+type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; connecteurs?: { slack: boolean; email: boolean }; erreur?: string };
 type Filtre = Statut | "tous";
 
 const STATUTS: Record<Statut, string> = { a_valider: "À valider", valide: "Validé", refuse: "Refusé", publie: "Publié" };
@@ -159,7 +159,7 @@ export default function Studio() {
               </button>
             </nav>
             {vue === "emails" ? (
-              <Emails journee={journee} notifier={notifier} />
+              <Emails journee={journee} notifier={notifier} envoiActif={!!etat.connecteurs?.email} />
             ) : vue === "notifs" ? (
               <Notifications alertes={(journee.faits.alertes ?? []) as Alerte[]} comparaison={!!journee.faits.precedent} notifier={notifier} />
             ) : (<>
@@ -192,7 +192,7 @@ export default function Studio() {
             {enCours?.type === "generer" && Array.from({ length: enCours.n }).map((_, i) => <Squelette key={i} />)}
 
             {visibles.map((p) => (
-              <CartePost key={p.id} post={p} journee={journee} onMaj={remplacer} notifier={notifier} />
+              <CartePost key={p.id} post={p} journee={journee} onMaj={remplacer} notifier={notifier} slack={!!etat.connecteurs?.slack} />
             ))}
 
             {!enCours && visibles.length === 0 && (
@@ -231,9 +231,29 @@ function ecrireLocal(b: { journees: Journee[]; posts: Post[] }) {
 
 // --- éléments ----------------------------------------------------------------
 
-function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string, e?: boolean) => void }) {
+function Emails({ journee, notifier, envoiActif }: { journee: Journee; notifier: (t: string, e?: boolean) => void; envoiActif: boolean }) {
   const emails = useMemo(() => emailsDuJour(journee.faits), [journee]);
   const [ouvert, setOuvert] = useState<string | null>(null);
+  const [envoyes, setEnvoyes] = useState<Set<string>>(new Set());
+  const [confirmer, setConfirmer] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  const aEnvoyer = emails.filter((e) => e.email && !envoyes.has(e.pour));
+  async function envoyer(liste: Email[]) {
+    setEnvoi(true);
+    try {
+      const r = await fetch("/api/email", { method: "POST", body: JSON.stringify({ emails: liste }) });
+      const j = await r.json();
+      const ok = (j.resultats ?? []).filter((x: { ok: boolean }) => x.ok).map((x: { a: string }) => x.a);
+      setEnvoyes((s) => new Set([...s, ...liste.filter((e) => ok.includes(e.email)).map((e) => e.pour)]));
+      if (!r.ok) throw new Error(j.erreur ?? j.resultats?.[0]?.erreur);
+      notifier(ok.length > 1 ? `${ok.length} emails envoyés` : "Email envoyé");
+    } catch (e) {
+      notifier(e instanceof Error ? e.message : "Envoi impossible", true);
+    } finally {
+      setEnvoi(false);
+      setConfirmer(false);
+    }
+  }
   async function copier(e: Email) {
     try { await navigator.clipboard.writeText(`${e.sujet}\n\n${e.corps}`); notifier(`Email pour ${e.pour} copié`); }
     catch { notifier("Copie impossible", true); }
@@ -248,7 +268,20 @@ function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string,
           <h1>Emails perso</h1>
         </div>
       </div>
-      <p className="notifs-aide">Chaque participant reçoit un message adapté à sa situation : premier pas, relance douce, palier en vue, podium ou maillot jaune. Rien n&apos;est envoyé tout seul : relis, puis copie ou ouvre l&apos;email dans ta messagerie.</p>
+      <p className="notifs-aide">Chaque participant reçoit un message adapté à sa situation : premier pas, relance douce, palier en vue, podium ou maillot jaune. Rien n&apos;est envoyé tout seul : relis, puis {envoiActif ? "envoie en un clic" : "copie ou ouvre l'email dans ta messagerie"}.</p>
+      {envoiActif && aEnvoyer.length > 0 && (
+        <div className="envoi-groupe">
+          {confirmer ? (
+            <>
+              <span>Envoyer {aEnvoyer.length} email{aEnvoyer.length > 1 ? "s" : ""} maintenant ? Ce n&apos;est pas annulable.</span>
+              <button className="bouton primaire" disabled={envoi} onClick={() => envoyer(aEnvoyer)}>{envoi ? "Envoi…" : "Oui, envoyer"}</button>
+              <button className="bouton fantome" onClick={() => setConfirmer(false)}>Annuler</button>
+            </>
+          ) : (
+            <button className="bouton primaire" onClick={() => setConfirmer(true)}>✉️ Envoyer les {aEnvoyer.length} emails</button>
+          )}
+        </div>
+      )}
       <div className="liste-emails">
         {emails.map((e) => (
           <article key={e.pour + e.equipe} className={`email-carte ${ouvert === e.pour ? "ouvert" : ""}`}>
@@ -256,7 +289,7 @@ function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string,
               <span className="email-avatar">{e.pour.charAt(0)}</span>
               <span className="email-qui"><b>{e.pour}</b><span>{e.equipe}</span></span>
               <span className={`email-scenario sc-${e.scenario}`}>{e.etiquette}</span>
-              <span className="email-sujet">{e.sujet}</span>
+              <span className="email-sujet">{envoyes.has(e.pour) ? "✓ Envoyé · " : ""}{e.sujet}</span>
             </button>
             {ouvert === e.pour && (
               <div className="email-corps">
@@ -264,8 +297,11 @@ function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string,
                 <p className="email-ligne">Objet : <b>{e.sujet}</b></p>
                 <pre>{e.corps}</pre>
                 <div className="post-actions">
+                  {e.email && envoiActif && (
+                    <button className="bouton primaire" disabled={envoi || envoyes.has(e.pour)} onClick={() => envoyer([e])}>{envoyes.has(e.pour) ? "✓ Envoyé" : "Envoyer"}</button>
+                  )}
                   {e.email && (
-                    <a className="bouton primaire" href={`mailto:${e.email}?subject=${encodeURIComponent(e.sujet)}&body=${encodeURIComponent(e.corps)}`}>Ouvrir dans ma messagerie</a>
+                    <a className={`bouton ${envoiActif ? "secondaire" : "primaire"}`} href={`mailto:${e.email}?subject=${encodeURIComponent(e.sujet)}&body=${encodeURIComponent(e.corps)}`}>Ouvrir dans ma messagerie</a>
                   )}
                   <button className="bouton secondaire" onClick={() => copier(e)}>Copier</button>
                 </div>
@@ -553,7 +589,7 @@ function Vide({ filtre, aucunPost, onGenerer }: { filtre: Filtre; aucunPost: boo
   );
 }
 
-function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Journee; onMaj: (p: Post) => void; notifier: (t: string, e?: boolean) => void }) {
+function CartePost({ post, journee, onMaj, notifier, slack }: { post: Post; journee: Journee; onMaj: (p: Post) => void; notifier: (t: string, e?: boolean) => void; slack: boolean }) {
   const [edition, setEdition] = useState(false);
   const [titre, setTitre] = useState(post.titre);
   const [texte, setTexte] = useState(post.texte);
@@ -613,6 +649,20 @@ function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Jo
     notifier("Post copié, prêt à coller");
   }
 
+  async function versSlack() {
+    setOccupe("maj");
+    try {
+      const r = await fetch("/api/slack", { method: "POST", body: JSON.stringify({ titre: post.titre, texte: post.texte, contexte: `${journee.challenge} · jour ${journee.numero_jour}` }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erreur);
+      notifier("Post envoyé sur Slack");
+    } catch (e) {
+      notifier(e instanceof Error ? e.message : "Envoi impossible", true);
+    } finally {
+      setOccupe("");
+    }
+  }
+
   const faitsUtilises = Array.isArray(post.faits) ? (post.faits as Fait[]) : [];
   const visuel = useMemo(() => visuelPour(post.idee, journee.faits.faits), [post.idee, journee]);
 
@@ -670,6 +720,9 @@ function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Jo
             )}
             {post.statut === "valide" && (
               <button className="bouton primaire" onClick={copier}>Copier le post</button>
+            )}
+            {post.statut === "valide" && slack && (
+              <button className="bouton secondaire" disabled={!!occupe} onClick={versSlack}>Envoyer sur Slack</button>
             )}
             <button className="bouton secondaire" disabled={!!occupe} onClick={() => setEdition(true)}>Modifier</button>
             <button className="bouton secondaire" disabled={!!occupe} onClick={regenerer}>
