@@ -13,9 +13,11 @@ const MODELE = "claude-opus-5-5";
 const Sortie = z.object({ titre: z.string(), texte: z.string() });
 
 const CONSIGNES = `Tu écris les posts du fil d'actualité d'un challenge sportif d'entreprise sur l'appli biped.
+Ces posts sont publiés en pleine journée (vers midi ou en milieu d'après-midi) pour animer la compétition entre équipes.
+biped publie déjà un bilan chaque soir : ne fais pas de récapitulatif de fin de journée, crée de l'envie et de l'émulation pour la suite de la journée.
 Règles :
 - Français, tutoiement collectif ("vous"), ton positif et sportif, 2 à 4 emojis maximum.
-- 40 à 90 mots (jusqu'à 150 pour un bilan à mi-parcours).
+- 40 à 90 mots, sauf le bilan à mi-parcours : 120 à 180 mots.
 - Utilise uniquement les chiffres fournis dans les faits. N'invente aucun chiffre, aucun nom, aucun événement.
 - Ne nomme jamais une personne : parle des équipes, ou de "un membre de l'équipe X" si le fait le dit ainsi. Si un prénom est fourni dans les faits, tu peux l'utiliser.
 - Traduis en français les noms de sport en anglais (Swim = natation, Ride = vélo, WeightTraining = musculation…).

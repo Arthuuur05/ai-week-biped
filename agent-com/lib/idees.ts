@@ -36,9 +36,9 @@ export const IDEES: Idee[] = [
     faits: ["sport_original"],
   },
   {
-    id: "bilan_du_jour",
-    nom: "Bilan de la journée",
-    consigne: "Résume la journée en chiffres : nombre d'activités, nombre de sports, comparaison avec la veille, activité la plus longue.",
+    id: "point_mi_journee",
+    nom: "Point de mi-journée",
+    consigne: "Point d'étape en pleine journée (pas un bilan du soir) : activités déjà enregistrées aujourd'hui, comparaison avec la veille, activité la plus longue. Relance la compétition pour l'après-midi.",
     faits: ["activites_du_jour"],
   },
   {
@@ -86,8 +86,9 @@ export const IDEES: Idee[] = [
   {
     id: "bilan_mi_parcours",
     nom: "Bilan à mi-parcours",
-    consigne: "Fais le bilan à mi-parcours : classement, activités, sports pratiqués, défis et ce qu'il reste à jouer. Un peu plus long que les autres posts.",
-    faits: ["classement", "activites_du_jour", "compte_a_rebours"],
+    consigne:
+      "Fais le bilan à mi-parcours, moment fort du challenge : classement complet et écarts, chiffres cumulés depuis le début (activités, sports différents, minutes, km marchés, participants actifs), défis, puis ce qu'il reste à jouer et pour quelle cause. Structure en 3 courts paragraphes. Termine par un appel à tout donner sur la seconde moitié.",
+    faits: ["cumul_challenge", "classement", "compte_a_rebours"],
     quand: (f) => f.numeroJour === Math.ceil(f.dureeJours / 2),
   },
 ];
@@ -98,14 +99,18 @@ export function faitsPour(idee: Idee, faits: Fait[]): Fait[] {
 
 // Choisit `nb` idées pour le jour : réalisables avec les faits, priorité au bilan de mi-parcours,
 // puis aux idées les moins utilisées récemment pour ce challenge.
-export function choisirIdees(f: FaitsDuJour, nb: number, dejaUtilisees: string[]): Idee[] {
+// `forcer` : ids d'idées à inclure quoi qu'il arrive (ex. bilan à mi-parcours demandé un autre jour).
+export function choisirIdees(f: FaitsDuJour, nb: number, dejaUtilisees: string[], forcer: string[] = []): Idee[] {
   const presents = new Set(f.faits.map((x) => x.id));
-  const possibles = IDEES.filter((i) => i.faits.some((id) => presents.has(id)) && (i.quand ? i.quand(f) : true));
+  const possibles = IDEES.filter(
+    (i) => i.faits.some((id) => presents.has(id)) && (forcer.includes(i.id) || (i.quand ? i.quand(f) : true)),
+  );
   const usage = (id: string) => dejaUtilisees.filter((u) => u === id).length;
   const derniere = (id: string) => dejaUtilisees.lastIndexOf(id); // -1 = jamais
   const tries = [...possibles].sort((a, b) => {
-    if (a.quand && !b.quand) return -1;
-    if (b.quand && !a.quand) return 1;
+    const pa = forcer.includes(a.id) || a.quand ? 1 : 0;
+    const pb = forcer.includes(b.id) || b.quand ? 1 : 0;
+    if (pa !== pb) return pb - pa;
     return usage(a.id) - usage(b.id) || derniere(a.id) - derniere(b.id);
   });
   // Variété dans la journée : deux posts du même jour ne reposent pas sur le même fait principal.

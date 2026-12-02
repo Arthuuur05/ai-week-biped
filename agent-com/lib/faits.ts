@@ -263,7 +263,26 @@ export function calculerFaits(
       });
   });
 
-  // 9. Compte à rebours et cause
+  // 9. Cumul depuis le début (sert au bilan à mi-parcours)
+  const jusquIci = activites.filter((a) => jourDe(a["Date"]) <= jour);
+  const totalPas = membres.reduce((s, m) => s + nombre(m["Pas"]), 0);
+  faits.push({
+    id: "cumul_challenge",
+    titre: `Depuis le début : ${jusquIci.length} activités`,
+    chiffres: {
+      classement: classement.map((e, i) => `${i + 1}. ${e.equipe} (${e.points} pts)`).join(" ; "),
+      activites_total: jusquIci.length,
+      sports_differents: new Set(jusquIci.map((a) => texte(a["Type"]))).size,
+      minutes_total: jusquIci.reduce((s, a) => s + nombre(a["Durée (min)"]), 0),
+      pas_total: totalPas,
+      km_marche_environ: Math.round(totalPas / 1500),
+      participants_actifs: membres.filter((m) => nombre(m["Points"]) > 0).length,
+      participants: membres.length,
+      declarations_defis: defis.reduce((s, d) => s + nombre(d["Déclarations reçues"]), 0),
+    },
+  });
+
+  // 10. Compte à rebours et cause
   const cause = causes[0];
   faits.push({
     id: "compte_a_rebours",

@@ -52,6 +52,9 @@ export default function Page() {
             </select>
           </label>
           <label className="case">
+            <input type="checkbox" name="mi_parcours" /> Inclure le bilan à mi-parcours (automatique le jour du milieu)
+          </label>
+          <label className="case">
             <input type="checkbox" name="prenoms" /> Autoriser les prénoms (sinon seulement les équipes)
           </label>
           <div>

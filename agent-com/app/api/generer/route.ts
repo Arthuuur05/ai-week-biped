@@ -25,7 +25,8 @@ export async function POST(req: Request) {
 
   const historique = await listerPosts({ challenge: faits.challenge });
   const ordre = [...historique].sort((a, b) => a.cree_le.localeCompare(b.cree_le));
-  const idees = choisirIdees(faits, nb, ordre.map((p) => p.idee));
+  const forcer = form.get("mi_parcours") === "on" ? ["bilan_mi_parcours"] : [];
+  const idees = choisirIdees(faits, nb, ordre.map((p) => p.idee), forcer);
   const textes = ordre.filter((p) => p.statut !== "refuse").map((p) => p.texte);
 
   try {

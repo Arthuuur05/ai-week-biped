@@ -11,7 +11,8 @@ biped valide chaque post avant publication.
 2. **Idées de posts** (`lib/idees.ts`) : 13 idées (classement, remontada, sport original, relance
    bienveillante, palier proche, bilan à mi-parcours…). Chaque jour le code choisit les idées possibles avec
    les faits, les moins utilisées dans l'historique, sans deux posts sur le même fait le même jour. Le bilan
-   à mi-parcours passe en premier le jour du milieu.
+   à mi-parcours (chiffres cumulés depuis le début) passe en premier le jour du milieu, ou à la demande.
+   Les posts visent la pleine journée : biped publie déjà un bilan chaque soir.
 3. **Rédaction** (`lib/redaction.ts`) : Claude rédige chaque post à partir des seuls faits de l'idée, avec
    les 6 derniers posts pour éviter les répétitions. Sans clé API, l'agent produit des brouillons qui listent
    les faits, pour tester l'interface.
