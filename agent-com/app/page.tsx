@@ -75,21 +75,39 @@ export default function Page() {
               <code> ANTHROPIC_API_KEY</code> dans les variables d&apos;environnement pour la vraie rédaction.
             </div>
           )}
-          <h2>
-            {res.faits.challenge} · jour {res.faits.numeroJour} sur {res.faits.dureeJours}
-          </h2>
+          <h2>{res.faits.challenge}</h2>
+          <div className="tuiles">
+            <div className="tuile violet">
+              <div className="etiquette">Avancement</div>
+              <div className="valeur">
+                Jour {res.faits.numeroJour}
+                <small>sur {res.faits.dureeJours}</small>
+              </div>
+              <div className="barre-prog">
+                <span style={{ width: `${Math.min(100, (100 * res.faits.numeroJour) / res.faits.dureeJours)}%` }} />
+              </div>
+            </div>
+            <div className="tuile vert">
+              <div className="etiquette">Posts proposés</div>
+              <div className="valeur">
+                {res.posts.length}
+                <small>à valider · {res.faits.faits.length} faits</small>
+              </div>
+            </div>
+          </div>
           <p className="sous">Export du {res.faits.exporteLe}. Les chiffres cumulés sont arrêtés à cette heure-là.</p>
           {res.posts.map((p) => (
             <div className="carte" key={p.id}>
               <div className="entete-post">
-                <strong>{p.titre}</strong>
+                <span className="badge idee">{p.idee.replaceAll("_", " ")}</span>
                 <span className="badge a_valider">à valider</span>
               </div>
+              <h3 style={{ margin: "0 0 6px" }}>{p.titre}</h3>
               <div className="texte-post">{p.texte}</div>
             </div>
           ))}
           <p>
-            <Link href="/validation">→ Relire, modifier et valider ces posts</Link>
+            <Link href="/validation">Relire, modifier et valider ces posts →</Link>
           </p>
           <details className="carte">
             <summary>Les {res.faits.faits.length} faits calculés</summary>

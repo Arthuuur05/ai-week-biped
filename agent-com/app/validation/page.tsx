@@ -71,7 +71,7 @@ function CartePost({ post, maj }: { post: Post; maj: (id: string, champs: Partia
   return (
     <div className="carte">
       <div className="entete-post">
-        <span className="badge">{post.idee.replaceAll("_", " ")}</span>
+        <span className="badge idee">{post.idee.replaceAll("_", " ")}</span>
         <span className={`badge ${post.statut}`}>{LIBELLES[post.statut]}</span>
       </div>
       <input className="titre" value={titre} onChange={(e) => setTitre(e.target.value)} />
@@ -94,6 +94,7 @@ function CartePost({ post, maj }: { post: Post; maj: (id: string, champs: Partia
         {modifie && <button onClick={() => maj(post.id, { titre, texte })}>Enregistrer</button>}
         {post.statut !== "a_valider" && <button onClick={() => maj(post.id, { statut: "a_valider" })}>Remettre à valider</button>}
         <button
+          className="contour"
           onClick={async () => {
             await navigator.clipboard.writeText(`${titre}\n\n${texte}`);
             setCopie(true);
