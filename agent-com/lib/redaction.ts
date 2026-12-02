@@ -3,12 +3,14 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { getVercelOidcToken } from "@vercel/oidc";
 import type { FaitsDuJour } from "./faits";
 import { faitsPour, type Idee } from "./idees";
 
 export type Brouillon = { idee: string; titre: string; texte: string; faits: unknown };
 
 const MODELE = "claude-opus-5-5";
+const MODELE_PASSERELLE = "anthropic/claude-opus-5.5"; // même modèle via l'AI Gateway de Vercel
 
 const Sortie = z.object({ titre: z.string(), texte: z.string() });
 
@@ -24,9 +26,21 @@ Règles :
 - Termine par une invitation à l'action.
 - titre : 3 à 8 mots, sans emoji.`;
 
-export function iaDisponible() {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+// Deux façons d'accéder à Claude :
+// - "anthropic" : une clé ANTHROPIC_API_KEY ;
+// - "passerelle" : l'AI Gateway de Vercel, sans clé à gérer (jeton OIDC fourni par Vercel en ligne,
+//   ou AI_GATEWAY_API_KEY), facturé sur les crédits AI Gateway du compte Vercel.
+export function acces(): "anthropic" | "passerelle" | null {
+  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+  if (process.env.AI_GATEWAY_API_KEY || process.env.VERCEL) return "passerelle";
+  return null;
 }
+
+export function iaDisponible() {
+  return acces() !== null;
+}
+
+const JSON_ATTENDU = `\nRéponds uniquement avec un objet JSON {"titre": "...", "texte": "..."}, sans rien autour.`;
 
 function contexte(f: FaitsDuJour, idee: Idee, dejaPublies: string[], aRemplacer?: string) {
   return JSON.stringify(
@@ -46,7 +60,26 @@ function contexte(f: FaitsDuJour, idee: Idee, dejaPublies: string[], aRemplacer?
 
 export async function rediger(f: FaitsDuJour, idee: Idee, dejaPublies: string[], aRemplacer?: string): Promise<Brouillon> {
   const faits = faitsPour(idee, f.faits);
-  if (!iaDisponible()) return brouillonSansIA(f, idee);
+  const mode = acces();
+  if (!mode) return brouillonSansIA(f, idee);
+
+  if (mode === "passerelle") {
+    const client = new Anthropic({
+      apiKey: process.env.AI_GATEWAY_API_KEY || (await getVercelOidcToken()),
+      baseURL: "https://ai-gateway.vercel.sh",
+    });
+    const r = await client.messages.create({
+      model: MODELE_PASSERELLE,
+      max_tokens: 4000,
+      system: CONSIGNES + JSON_ATTENDU,
+      messages: [{ role: "user", content: contexte(f, idee, dejaPublies, aRemplacer) }],
+    });
+    const brut = r.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+    const json = brut.slice(brut.indexOf("{"), brut.lastIndexOf("}") + 1);
+    const sortie = Sortie.safeParse(json ? JSON.parse(json) : null);
+    if (!sortie.success) throw new Error("La rédaction a échoué pour l'idée " + idee.nom);
+    return { idee: idee.id, ...sortie.data, faits };
+  }
 
   const client = new Anthropic();
   const r = await client.messages.parse({
