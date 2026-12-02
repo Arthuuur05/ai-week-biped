@@ -1,128 +1,553 @@
 "use client";
-import Link from "next/link";
-import { useState } from "react";
-import type { FaitsDuJour } from "@/lib/faits";
-import type { Post } from "@/lib/stockage";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Fait } from "@/lib/faits";
+import { IDEES } from "@/lib/idees";
+import type { Journee, Post, Statut } from "@/lib/stockage";
+import Logo, { Pictogramme } from "./Logo";
 
-type Reponse = { faits: FaitsDuJour; posts: Post[]; ia: boolean };
+type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; erreur?: string };
+type Filtre = Statut | "tous";
 
-export default function Page() {
-  const [res, setRes] = useState<Reponse | null>(null);
-  const [erreur, setErreur] = useState("");
-  const [chargement, setChargement] = useState(false);
+const STATUTS: Record<Statut, string> = { a_valider: "À valider", valide: "Validé", refuse: "Refusé", publie: "Publié" };
+const SPORTS: Record<string, string> = {
+  Swim: "Natation", Ride: "Vélo", Run: "Course", Walk: "Marche", Hike: "Rando", WeightTraining: "Muscu", Yoga: "Yoga",
+  JiuJitsu: "Jiu-jitsu", BasketballClub: "Basket", MuayThai: "Muay-thaï", Hyrox: "Hyrox", Workout: "Renfo", VirtualRide: "Vélo virtuel",
+};
 
-  async function envoyer(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setChargement(true);
-    setErreur("");
+const fait = (faits: Fait[], id: string) => faits.find((f) => f.id === id)?.chiffres ?? null;
+const dateCourte = (jour: string) => new Date(`${jour}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+
+export default function Studio() {
+  const [etat, setEtat] = useState<Etat | null>(null);
+  const [sel, setSel] = useState<{ challenge: string; jour: string } | null>(null);
+  const [filtre, setFiltre] = useState<Filtre>("a_valider");
+  const [enCours, setEnCours] = useState<{ type: "import" | "generer"; n: number } | null>(null);
+  const [toast, setToast] = useState<{ texte: string; erreur?: boolean } | null>(null);
+  const [menuIdees, setMenuIdees] = useState(false);
+
+  const notifier = useCallback((texte: string, erreur = false) => {
+    setToast({ texte, erreur });
+    setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const charger = useCallback(async () => {
+    const r = await fetch("/api/etat", { cache: "no-store" });
+    const e: Etat = await r.json();
+    setEtat(e);
+    if (e.erreur) notifier(e.erreur, true);
+    setSel((s) => s ?? (e.journees?.[0] ? { challenge: e.journees[0].challenge, jour: e.journees[0].jour } : null));
+  }, [notifier]);
+  useEffect(() => {
+    charger().catch(() => notifier("Impossible de joindre le serveur", true));
+  }, [charger, notifier]);
+
+  const journee = etat?.journees.find((j) => j.challenge === sel?.challenge && j.jour === sel?.jour) ?? null;
+  const postsDuJour = useMemo(
+    () => (etat?.posts ?? []).filter((p) => p.challenge === sel?.challenge && p.jour === sel?.jour),
+    [etat, sel],
+  );
+  const visibles = postsDuJour.filter((p) => filtre === "tous" || p.statut === filtre);
+  const compte = (s: Filtre) => (s === "tous" ? postsDuJour.length : postsDuJour.filter((p) => p.statut === s).length);
+
+  async function importer(fichier: File) {
+    setEnCours({ type: "import", n: 0 });
+    const form = new FormData();
+    form.append("export", fichier);
     try {
-      const r = await fetch("/api/generer", { method: "POST", body: new FormData(e.currentTarget) });
-      const json = await r.json();
-      if (!r.ok) throw new Error(json.erreur);
-      setRes(json);
-    } catch (err) {
-      setErreur(err instanceof Error ? err.message : "Erreur");
+      const r = await fetch("/api/export", { method: "POST", body: form });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erreur);
+      setSel({ challenge: j.challenge, jour: j.jour });
+      await charger();
+      notifier(`Export du jour ${j.numero_jour} importé`);
+      const dejaDesPosts = etat?.posts.some((p) => p.challenge === j.challenge && p.jour === j.jour);
+      if (!dejaDesPosts) await generer({ challenge: j.challenge, jour: j.jour }, { nb: 2 });
+    } catch (e) {
+      notifier(e instanceof Error ? e.message : "Import impossible", true);
     } finally {
-      setChargement(false);
+      setEnCours(null);
     }
   }
 
+  async function generer(cible = sel, opts: { nb?: number; idee?: string } = { nb: 2 }) {
+    if (!cible) return;
+    setMenuIdees(false);
+    setFiltre("a_valider");
+    setEnCours({ type: "generer", n: opts.idee ? 1 : opts.nb ?? 2 });
+    try {
+      const r = await fetch("/api/generer", { method: "POST", body: JSON.stringify({ ...cible, ...opts }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erreur);
+      setEtat((e) => (e ? { ...e, posts: [...j.posts, ...e.posts] } : e));
+      notifier(j.posts.length > 1 ? `${j.posts.length} nouveaux posts à relire` : "Nouveau post à relire");
+    } catch (e) {
+      notifier(e instanceof Error ? e.message : "Génération impossible", true);
+    } finally {
+      setEnCours(null);
+    }
+  }
+
+  function remplacer(p: Post) {
+    setEtat((e) => (e ? { ...e, posts: e.posts.map((x) => (x.id === p.id ? p : x)) } : e));
+  }
+
+  if (!etat) return <Chargement />;
+
   return (
-    <>
-      <h1>Posts du jour</h1>
-      <p className="sous">Dépose l&apos;export Excel du challenge : l&apos;agent calcule les faits du jour et propose des posts à valider.</p>
-
-      <div className="carte">
-        <form className="grille" onSubmit={envoyer}>
-          <label>
-            Export du challenge (.xlsx)
-            <input type="file" name="export" accept=".xlsx" required />
-          </label>
-          <label>
-            Jour
-            <input type="date" name="jour" defaultValue={new Date().toISOString().slice(0, 10)} />
-          </label>
-          <label>
-            Nombre de posts
-            <select name="nb" defaultValue="2">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="3">3</option>
-              <option value="4">4</option>
-            </select>
-          </label>
-          <label className="case">
-            <input type="checkbox" name="mi_parcours" /> Inclure le bilan à mi-parcours (automatique le jour du milieu)
-          </label>
-          <label className="case">
-            <input type="checkbox" name="prenoms" /> Autoriser les prénoms (sinon seulement les équipes)
-          </label>
-          <div>
-            <button className="principal" type="submit" disabled={chargement}>
-              {chargement ? "Rédaction en cours…" : "Générer les posts"}
-            </button>
+    <div className="app">
+      <header className="entete">
+        <div className="entete-int">
+          <div className="marque">
+            <Logo hauteur={24} />
+            <span className="sep" />
+            <span className="produit">Studio de posts</span>
           </div>
-        </form>
-      </div>
-
-      {erreur && <p className="erreur">{erreur}</p>}
-
-      {res && (
-        <>
-          {!res.ia && (
-            <div className="note">
-              Pas de clé API Claude configurée : les posts ci-dessous sont des brouillons qui listent les faits. Ajoute
-              <code> ANTHROPIC_API_KEY</code> dans les variables d&apos;environnement pour la vraie rédaction.
-            </div>
-          )}
-          <h2>{res.faits.challenge}</h2>
-          <div className="tuiles">
-            <div className="tuile violet">
-              <div className="etiquette">Avancement</div>
-              <div className="valeur">
-                Jour {res.faits.numeroJour}
-                <small>sur {res.faits.dureeJours}</small>
-              </div>
-              <div className="barre-prog">
-                <span style={{ width: `${Math.min(100, (100 * res.faits.numeroJour) / res.faits.dureeJours)}%` }} />
-              </div>
-            </div>
-            <div className="tuile vert">
-              <div className="etiquette">Posts proposés</div>
-              <div className="valeur">
-                {res.posts.length}
-                <small>à valider · {res.faits.faits.length} faits</small>
-              </div>
-            </div>
+          <div className="etats">
+            <Pastille ok={etat.stockage === "supabase"} texte={etat.stockage === "supabase" ? "Supabase connecté" : "Historique local"} />
+            <Pastille ok={etat.ia} texte={etat.ia ? "Rédaction Claude" : "Clé Claude manquante"} />
           </div>
-          <p className="sous">Export du {res.faits.exporteLe}. Les chiffres cumulés sont arrêtés à cette heure-là.</p>
-          {res.posts.map((p) => (
-            <div className="carte" key={p.id}>
-              <div className="entete-post">
-                <span className="badge idee">{p.idee.replaceAll("_", " ")}</span>
-                <span className="badge a_valider">à valider</span>
+        </div>
+      </header>
+
+      {!journee ? (
+        <Accueil onFichier={importer} enCours={enCours?.type === "import"} />
+      ) : (
+        <div className="grille">
+          <aside className="colonne">
+            <CarteChallenge
+              journee={journee}
+              journees={etat.journees.filter((j) => j.challenge === journee.challenge)}
+              onJour={(jour) => setSel({ challenge: journee.challenge, jour })}
+            />
+            <Classement faits={journee.faits.faits} />
+            <Chiffres faits={journee.faits.faits} />
+            <Depot onFichier={importer} enCours={enCours?.type === "import"} compact />
+          </aside>
+
+          <main className="principal">
+            <div className="barre-outils">
+              <div>
+                <p className="surtitre">{dateCourte(journee.jour)} · jour {journee.numero_jour}</p>
+                <h1>Posts du jour</h1>
               </div>
-              <h3 style={{ margin: "0 0 6px" }}>{p.titre}</h3>
-              <div className="texte-post">{p.texte}</div>
+              <div className="boutons">
+                <div className="menu-ancre">
+                  <button className="bouton secondaire" onClick={() => setMenuIdees((m) => !m)} disabled={!!enCours}>
+                    Choisir une idée
+                  </button>
+                  {menuIdees && <MenuIdees faits={journee.faits.faits} onChoix={(idee) => generer(sel, { idee })} onFermer={() => setMenuIdees(false)} />}
+                </div>
+                <button className="bouton primaire" onClick={() => generer(sel, { nb: 2 })} disabled={!!enCours}>
+                  <span aria-hidden>✦</span> Générer 2 posts
+                </button>
+              </div>
             </div>
-          ))}
-          <p>
-            <Link href="/validation">Relire, modifier et valider ces posts →</Link>
-          </p>
-          <details className="carte">
-            <summary>Les {res.faits.faits.length} faits calculés</summary>
-            <ul>
-              {res.faits.faits.map((f, i) => (
-                <li key={i}>
-                  <strong>{f.titre}</strong>
-                  <br />
-                  <code>{JSON.stringify(f.chiffres)}</code>
-                </li>
+
+            <nav className="segments" aria-label="Filtrer les posts">
+              {(["a_valider", "valide", "refuse", "tous"] as Filtre[]).map((f) => (
+                <button key={f} className={filtre === f ? "actif" : ""} onClick={() => setFiltre(f)}>
+                  {f === "tous" ? "Tous" : STATUTS[f]} <span className="compteur">{compte(f)}</span>
+                </button>
               ))}
-            </ul>
-          </details>
+            </nav>
+
+            {enCours?.type === "generer" && Array.from({ length: enCours.n }).map((_, i) => <Squelette key={i} />)}
+
+            {visibles.map((p) => (
+              <CartePost key={p.id} post={p} challenge={journee.challenge} onMaj={remplacer} notifier={notifier} />
+            ))}
+
+            {!enCours && visibles.length === 0 && (
+              <Vide
+                filtre={filtre}
+                aucunPost={postsDuJour.length === 0}
+                onGenerer={() => generer(sel, { nb: 2 })}
+              />
+            )}
+          </main>
+        </div>
+      )}
+
+      {toast && <div className={`toast ${toast.erreur ? "erreur" : ""}`} role="status">{toast.texte}</div>}
+    </div>
+  );
+}
+
+// --- éléments ----------------------------------------------------------------
+
+function Pastille({ ok, texte }: { ok: boolean; texte: string }) {
+  return (
+    <span className={`pastille ${ok ? "ok" : "attente"}`}>
+      <span className="point" /> {texte}
+    </span>
+  );
+}
+
+function Chargement() {
+  return (
+    <div className="chargement">
+      <Pictogramme taille={40} />
+    </div>
+  );
+}
+
+function Accueil({ onFichier, enCours }: { onFichier: (f: File) => void; enCours: boolean }) {
+  return (
+    <section className="accueil">
+      <p className="surtitre">Challenge en cours</p>
+      <h1>Des posts qui relancent la compétition, chaque midi.</h1>
+      <p className="intro">
+        Dépose l&apos;export du back-office : l&apos;agent calcule les chiffres du jour (classement, sports originaux, défis, quiz…)
+        et propose des posts prêts à publier. Tu relis, tu ajustes, tu valides.
+      </p>
+      <Depot onFichier={onFichier} enCours={enCours} />
+      <ol className="etapes">
+        <li><b>1</b> Importer l&apos;export Excel</li>
+        <li><b>2</b> Relire les posts proposés</li>
+        <li><b>3</b> Valider et copier dans l&apos;appli</li>
+      </ol>
+    </section>
+  );
+}
+
+function Depot({ onFichier, enCours, compact }: { onFichier: (f: File) => void; enCours: boolean; compact?: boolean }) {
+  const [survol, setSurvol] = useState(false);
+  const champ = useRef<HTMLInputElement>(null);
+  return (
+    <div
+      className={`depot ${compact ? "compact" : ""} ${survol ? "survol" : ""}`}
+      onClick={() => champ.current?.click()}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setSurvol(true);
+      }}
+      onDragLeave={() => setSurvol(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setSurvol(false);
+        const f = e.dataTransfer.files[0];
+        if (f) onFichier(f);
+      }}
+      role="button"
+      tabIndex={0}
+    >
+      <input
+        ref={champ}
+        type="file"
+        accept=".xlsx"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFichier(f);
+          e.target.value = "";
+        }}
+      />
+      {enCours ? (
+        <span className="depot-texte"><span className="rouage" /> Lecture de l&apos;export…</span>
+      ) : compact ? (
+        <span className="depot-texte">⤒ Importer un nouvel export</span>
+      ) : (
+        <>
+          <span className="depot-icone">⤒</span>
+          <span className="depot-texte"><b>Glisse l&apos;export .xlsx ici</b> ou clique pour le choisir</span>
+          <span className="depot-aide">Le fichier n&apos;est pas conservé, seuls les chiffres agrégés le sont.</span>
         </>
       )}
+    </div>
+  );
+}
+
+function Anneau({ valeur, max }: { valeur: number; max: number }) {
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, valeur / max));
+  return (
+    <svg width="76" height="76" viewBox="0 0 76 76" className="anneau">
+      <circle cx="38" cy="38" r={r} stroke="rgba(255,255,255,.25)" strokeWidth="7" fill="none" />
+      <circle cx="38" cy="38" r={r} stroke="#fff" strokeWidth="7" fill="none" strokeLinecap="round" strokeDasharray={`${c * p} ${c}`} transform="rotate(-90 38 38)" />
+      <text x="38" y="38" textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize="18" fontWeight="800">
+        {valeur}/{max}
+      </text>
+    </svg>
+  );
+}
+
+function CarteChallenge({ journee, journees, onJour }: { journee: Journee; journees: Journee[]; onJour: (j: string) => void }) {
+  const f = journee.faits;
+  const cause = fait(f.faits, "compte_a_rebours");
+  return (
+    <section className="carte-challenge">
+      <div className="cc-haut">
+        <div>
+          <p className="cc-label">Challenge</p>
+          <h2>{f.challenge}</h2>
+          <p className="cc-sous">
+            {Number(cause?.jours_restants ?? 0) > 0 ? `Encore ${cause?.jours_restants} jour${Number(cause?.jours_restants) > 1 ? "s" : ""}` : "Dernier jour"}
+            {cause?.association ? ` · pour ${cause.association}` : ""}
+          </p>
+        </div>
+        <Anneau valeur={f.numeroJour} max={f.dureeJours} />
+      </div>
+      {journees.length > 1 && (
+        <div className="jours">
+          {[...journees].sort((a, b) => a.jour.localeCompare(b.jour)).map((j) => (
+            <button key={j.jour} className={j.jour === journee.jour ? "actif" : ""} onClick={() => onJour(j.jour)}>
+              J{j.numero_jour}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="cc-export">Export du {f.exporteLe}</p>
+    </section>
+  );
+}
+
+function Classement({ faits }: { faits: Fait[] }) {
+  const brut = String(fait(faits, "cumul_challenge")?.classement ?? "");
+  const equipes = brut
+    .split(" ; ")
+    .map((l) => l.match(/^\d+\. (.+) \((\d+) pts\)$/))
+    .filter(Boolean)
+    .map((m) => ({ nom: m![1], points: Number(m![2]) }));
+  if (!equipes.length) return null;
+  const max = Math.max(...equipes.map((e) => e.points), 1);
+  return (
+    <section className="bloc">
+      <h3>Classement</h3>
+      <ol className="classement">
+        {equipes.map((e, i) => (
+          <li key={e.nom}>
+            <span className={`rang r${i + 1}`}>{i + 1}</span>
+            <div className="cl-corps">
+              <div className="cl-ligne">
+                <span className="cl-nom">{e.nom}</span>
+                <span className="cl-pts">{e.points.toLocaleString("fr-FR")} <small>pts</small></span>
+              </div>
+              <div className="jauge"><span style={{ width: `${(100 * e.points) / max}%` }} /></div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Chiffres({ faits }: { faits: Fait[] }) {
+  const act = fait(faits, "activites_du_jour");
+  const cumul = fait(faits, "cumul_challenge");
+  const quiz = fait(faits, "quiz");
+  const sports = String(act?.sports ?? "").split(", ").filter(Boolean);
+  const tuiles = [
+    act && { v: act.nb_activites, l: "activités aujourd'hui", d: `${act.nb_activites_veille} la veille` },
+    cumul && { v: cumul.km_marche_environ, l: "km marchés", d: `${Number(cumul.pas_total).toLocaleString("fr-FR")} pas` },
+    cumul && { v: `${cumul.participants_actifs}/${cumul.participants}`, l: "participants actifs", d: `${cumul.activites_total} activités au total` },
+    quiz && { v: quiz.repondants_du_jour, l: "au quiz du jour", d: `${quiz.repondants_veille} la veille` },
+  ].filter(Boolean) as { v: string | number; l: string; d: string }[];
+  return (
+    <section className="bloc">
+      <h3>Les chiffres du jour</h3>
+      <div className="tuiles">
+        {tuiles.map((t) => (
+          <div className="tuile" key={t.l}>
+            <span className="t-valeur">{t.v}</span>
+            <span className="t-label">{t.l}</span>
+            <span className="t-detail">{t.d}</span>
+          </div>
+        ))}
+      </div>
+      {sports.length > 0 && (
+        <div className="puces">
+          {sports.map((s) => <span key={s} className="puce">{SPORTS[s] ?? s}</span>)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MenuIdees({ faits, onChoix, onFermer }: { faits: Fait[]; onChoix: (id: string) => void; onFermer: () => void }) {
+  const presents = new Set(faits.map((f) => f.id));
+  return (
+    <>
+      <div className="voile" onClick={onFermer} />
+      <div className="menu-idees" role="menu">
+        <p className="menu-titre">Quelle idée de post ?</p>
+        {IDEES.map((i) => {
+          const possible = i.faits.some((id) => presents.has(id));
+          return (
+            <button key={i.id} role="menuitem" disabled={!possible} onClick={() => onChoix(i.id)} title={possible ? i.consigne : "Pas de données pour cette idée aujourd'hui"}>
+              <span className="mi-emoji">{i.emoji}</span>
+              <span>{i.nom}</span>
+            </button>
+          );
+        })}
+      </div>
     </>
+  );
+}
+
+function Squelette() {
+  return (
+    <article className="post squelette">
+      <div className="post-tete"><span className="avatar" /><span className="ligne l1" /></div>
+      <span className="ligne l2" />
+      <span className="ligne l3" />
+      <span className="ligne l4" />
+      <p className="squelette-texte">Rédaction en cours…</p>
+    </article>
+  );
+}
+
+function Vide({ filtre, aucunPost, onGenerer }: { filtre: Filtre; aucunPost: boolean; onGenerer: () => void }) {
+  if (aucunPost)
+    return (
+      <div className="vide">
+        <span className="vide-icone">✦</span>
+        <p><b>Aucun post pour ce jour.</b> L&apos;agent choisit des idées variées à partir des chiffres de l&apos;export.</p>
+        <button className="bouton primaire" onClick={onGenerer}>Générer 2 posts</button>
+      </div>
+    );
+  return (
+    <div className="vide">
+      <p>{filtre === "a_valider" ? "Tout est relu pour aujourd'hui 🎉" : "Rien ici pour l'instant."}</p>
+    </div>
+  );
+}
+
+function CartePost({ post, challenge, onMaj, notifier }: { post: Post; challenge: string; onMaj: (p: Post) => void; notifier: (t: string, e?: boolean) => void }) {
+  const [edition, setEdition] = useState(false);
+  const [titre, setTitre] = useState(post.titre);
+  const [texte, setTexte] = useState(post.texte);
+  const [occupe, setOccupe] = useState<"" | "regen" | "maj">("");
+  const [refus, setRefus] = useState(false);
+  const [raison, setRaison] = useState("");
+  const idee = IDEES.find((i) => i.id === post.idee);
+  const retouche = post.texte !== post.texte_ia;
+  const brouillon = post.texte.startsWith("Brouillon sans IA");
+
+  useEffect(() => {
+    setTitre(post.titre);
+    setTexte(post.texte);
+  }, [post.titre, post.texte]);
+
+  async function maj(champs: Partial<Post>, message?: string) {
+    setOccupe("maj");
+    try {
+      const r = await fetch(`/api/posts/${post.id}`, { method: "PATCH", body: JSON.stringify(champs) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erreur);
+      onMaj(j);
+      setEdition(false);
+      setRefus(false);
+      if (message) notifier(message);
+    } catch (e) {
+      notifier(e instanceof Error ? e.message : "Erreur", true);
+    } finally {
+      setOccupe("");
+    }
+  }
+
+  async function regenerer() {
+    setOccupe("regen");
+    try {
+      const r = await fetch(`/api/posts/${post.id}/regenerer`, { method: "POST" });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erreur);
+      onMaj(j);
+      notifier("Nouvelle version proposée");
+    } catch (e) {
+      notifier(e instanceof Error ? e.message : "Erreur", true);
+    } finally {
+      setOccupe("");
+    }
+  }
+
+  async function copier() {
+    await navigator.clipboard.writeText(`${post.titre}\n\n${post.texte}`);
+    notifier("Post copié, prêt à coller");
+  }
+
+  const faitsUtilises = Array.isArray(post.faits) ? (post.faits as Fait[]) : [];
+
+  return (
+    <article className={`post statut-${post.statut} ${occupe === "regen" ? "regen" : ""}`}>
+      <div className="post-tete">
+        <span className="avatar"><Pictogramme taille={18} /></span>
+        <div className="post-auteur">
+          <b>biped</b>
+          <span>{challenge}</span>
+        </div>
+        <span className="etiquette-idee">{idee?.emoji} {idee?.nom ?? post.idee}</span>
+        <span className={`statut ${post.statut}`}>{STATUTS[post.statut]}</span>
+      </div>
+
+      {edition ? (
+        <div className="edition">
+          <input className="champ-titre" value={titre} onChange={(e) => setTitre(e.target.value)} />
+          <textarea value={texte} onChange={(e) => setTexte(e.target.value)} rows={Math.max(5, texte.split("\n").length + 2)} />
+          <p className="compte-mots">{texte.trim().split(/\s+/).length} mots</p>
+        </div>
+      ) : (
+        <div className={`post-corps ${brouillon ? "brouillon" : ""}`}>
+          <h4>{post.titre}</h4>
+          <p>{post.texte}</p>
+        </div>
+      )}
+
+      {post.commentaire && post.statut === "refuse" && <p className="raison">Refusé : {post.commentaire}</p>}
+
+      {refus && (
+        <div className="refus">
+          <input autoFocus placeholder="Pourquoi ? (aide l'agent à mieux faire)" value={raison} onChange={(e) => setRaison(e.target.value)} />
+          <button className="bouton danger" onClick={() => maj({ statut: "refuse", commentaire: raison }, "Post refusé")}>Refuser</button>
+          <button className="bouton fantome" onClick={() => setRefus(false)}>Annuler</button>
+        </div>
+      )}
+
+      <div className="post-actions">
+        {edition ? (
+          <>
+            <button className="bouton primaire" disabled={!!occupe} onClick={() => maj({ titre, texte, statut: "valide" }, "Post validé avec tes modifications")}>✓ Valider</button>
+            <button className="bouton secondaire" disabled={!!occupe} onClick={() => maj({ titre, texte }, "Modifications enregistrées")}>Enregistrer</button>
+            <button className="bouton fantome" onClick={() => { setEdition(false); setTitre(post.titre); setTexte(post.texte); }}>Annuler</button>
+          </>
+        ) : (
+          <>
+            {post.statut !== "valide" && (
+              <button className="bouton primaire" disabled={!!occupe} onClick={() => maj({ statut: "valide" }, "Post validé")}>✓ Valider</button>
+            )}
+            {post.statut === "valide" && (
+              <button className="bouton primaire" onClick={copier}>Copier le post</button>
+            )}
+            <button className="bouton secondaire" disabled={!!occupe} onClick={() => setEdition(true)}>Modifier</button>
+            <button className="bouton secondaire" disabled={!!occupe} onClick={regenerer}>
+              {occupe === "regen" ? <><span className="rouage" /> Réécriture…</> : "↻ Autre version"}
+            </button>
+            {post.statut !== "valide" && <button className="bouton fantome" onClick={copier}>Copier</button>}
+            {post.statut !== "refuse" && !refus && <button className="bouton fantome danger-texte" onClick={() => setRefus(true)}>Refuser</button>}
+            {post.statut !== "a_valider" && <button className="bouton fantome" onClick={() => maj({ statut: "a_valider" })}>Remettre à valider</button>}
+          </>
+        )}
+      </div>
+
+      {faitsUtilises.length > 0 && (
+        <details className="sources">
+          <summary>Basé sur {faitsUtilises.length} fait{faitsUtilises.length > 1 ? "s" : ""} vérifié{faitsUtilises.length > 1 ? "s" : ""}{retouche ? " · retouché par toi" : ""}</summary>
+          <ul>
+            {faitsUtilises.map((f, i) => (
+              <li key={i}>
+                <b>{f.titre}</b>
+                <span>{Object.entries(f.chiffres).map(([k, v]) => `${k.replaceAll("_", " ")} : ${v}`).join(" · ")}</span>
+              </li>
+            ))}
+          </ul>
+          {retouche && (
+            <div className="version-ia">
+              <p className="vi-titre">Version d&apos;origine de l&apos;IA</p>
+              <p>{post.texte_ia}</p>
+            </div>
+          )}
+        </details>
+      )}
+    </article>
   );
 }

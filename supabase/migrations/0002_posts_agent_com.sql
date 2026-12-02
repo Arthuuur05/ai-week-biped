@@ -1,5 +1,15 @@
--- Agent de com biped : posts proposés pendant un challenge et leur validation.
+-- Agent de com biped : journées (faits calculés depuis l'export) et posts proposés.
 -- Par défaut les posts ne nomment que des équipes (aucun nom de participant).
+-- Accès uniquement côté serveur (clé secrète) : RLS activé, aucune policy publique.
+
+create table if not exists journees_com (
+  challenge text not null,
+  jour date not null,
+  numero_jour int,
+  faits jsonb not null,          -- faits du jour calculés par le code (chiffres agrégés)
+  modifie_le timestamptz not null default now(),
+  primary key (challenge, jour)
+);
 
 create table if not exists posts_com (
   id uuid primary key,
@@ -19,5 +29,5 @@ create table if not exists posts_com (
 
 create index if not exists posts_com_challenge_jour on posts_com (challenge, jour);
 
--- Accès uniquement côté serveur (clé service_role) : pas de lecture publique.
+alter table journees_com enable row level security;
 alter table posts_com enable row level security;

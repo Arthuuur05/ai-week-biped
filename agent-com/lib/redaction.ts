@@ -28,7 +28,7 @@ export function iaDisponible() {
   return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
-function contexte(f: FaitsDuJour, idee: Idee, dejaPublies: string[]) {
+function contexte(f: FaitsDuJour, idee: Idee, dejaPublies: string[], aRemplacer?: string) {
   return JSON.stringify(
     {
       challenge: f.challenge,
@@ -37,13 +37,14 @@ function contexte(f: FaitsDuJour, idee: Idee, dejaPublies: string[]) {
       consigne: idee.consigne,
       faits: faitsPour(idee, f.faits).map((x) => ({ titre: x.titre, chiffres: x.chiffres })),
       posts_recents_a_ne_pas_repeter: dejaPublies.slice(-6),
+      ...(aRemplacer ? { version_refusee_a_ne_pas_reprendre: aRemplacer, demande: "Propose une version nettement différente : autre accroche, autre angle, autre structure." } : {}),
     },
     null,
     2,
   );
 }
 
-export async function rediger(f: FaitsDuJour, idee: Idee, dejaPublies: string[]): Promise<Brouillon> {
+export async function rediger(f: FaitsDuJour, idee: Idee, dejaPublies: string[], aRemplacer?: string): Promise<Brouillon> {
   const faits = faitsPour(idee, f.faits);
   if (!iaDisponible()) return brouillonSansIA(f, idee);
 
@@ -53,7 +54,7 @@ export async function rediger(f: FaitsDuJour, idee: Idee, dejaPublies: string[])
     max_tokens: 4000,
     output_config: { effort: "low", format: zodOutputFormat(Sortie) },
     system: CONSIGNES,
-    messages: [{ role: "user", content: contexte(f, idee, dejaPublies) }],
+    messages: [{ role: "user", content: contexte(f, idee, dejaPublies, aRemplacer) }],
   });
   if (r.stop_reason === "refusal" || !r.parsed_output) throw new Error("La rédaction a échoué pour l'idée " + idee.nom);
   return { idee: idee.id, ...r.parsed_output, faits };
@@ -62,11 +63,13 @@ export async function rediger(f: FaitsDuJour, idee: Idee, dejaPublies: string[])
 // Sans clé API : un brouillon simple qui liste les faits, pour tester l'interface de bout en bout.
 function brouillonSansIA(f: FaitsDuJour, idee: Idee): Brouillon {
   const faits = faitsPour(idee, f.faits);
-  const lignes = faits.filter((x) => x.id !== "compte_a_rebours" || idee.id === "cause").map((x) => `• ${x.titre}`);
+  const lignes = faits
+    .filter((x) => x.id !== "compte_a_rebours" || idee.id === "cause")
+    .map((x) => `• ${x.titre} (${Object.entries(x.chiffres).map(([k, v]) => `${k.replaceAll("_", " ")} : ${v}`).join(", ")})`);
   return {
     idee: idee.id,
     titre: idee.nom,
-    texte: `[Brouillon sans IA : ajoute ANTHROPIC_API_KEY pour la rédaction]\n${f.challenge}, jour ${f.numeroJour}/${f.dureeJours}\n${lignes.join("\n")}`,
+    texte: `Brouillon sans IA (la clé Claude n'est pas encore configurée). Faits retenus pour ce post :\n${lignes.join("\n")}`,
     faits,
   };
 }

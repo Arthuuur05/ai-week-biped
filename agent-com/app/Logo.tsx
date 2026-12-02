@@ -13,3 +13,13 @@ export default function Logo({ hauteur = 24 }: { hauteur?: number }) {
     </svg>
   );
 }
+
+// Le pictogramme seul (pour les avatars).
+export function Pictogramme({ taille = 20 }: { taille?: number }) {
+  return (
+    <svg width={taille} height={taille} viewBox="-1 -1 29 31" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M10.0355 10.2889L0 21.0302V28.6621L11.1506 17.0729L15.8896 19.3342L11.1506 24.1395L15.8896 26.4008L20.9006 20.8115C22.5753 18.9437 21.9849 15.9908 19.7208 14.9105L10.0355 10.2889Z" fill="currentColor" />
+      <path d="M8.21064 0.75751L1.4707 7.50816L5.63528 9.7328L8.4776 6.66697C8.93207 6.17678 9.6556 6.04552 10.2533 6.34484L17.1935 9.82045C17.7558 10.1021 18.434 10.0039 18.8934 9.57445L26.4582 2.50272L21.7383 0.27808L18.3275 3.46655C17.8734 3.89113 17.2047 3.99234 16.6452 3.72119L9.93021 0.466838C9.35364 0.187409 8.66333 0.304098 8.21064 0.75751Z" fill="currentColor" />
+    </svg>
+  );
+}
