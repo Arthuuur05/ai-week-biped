@@ -3,7 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { getVercelOidcToken } from "@vercel/oidc";
+import { redigerSansIA } from "./modeles";
 import type { FaitsDuJour } from "./faits";
 import { faitsPour, type Idee } from "./idees";
 
@@ -28,11 +28,11 @@ Règles :
 
 // Deux façons d'accéder à Claude :
 // - "anthropic" : une clé ANTHROPIC_API_KEY ;
-// - "passerelle" : l'AI Gateway de Vercel, sans clé à gérer (jeton OIDC fourni par Vercel en ligne,
-//   ou AI_GATEWAY_API_KEY), facturé sur les crédits AI Gateway du compte Vercel.
+// - "passerelle" : l'AI Gateway de Vercel avec AI_GATEWAY_API_KEY (payant).
+// Sans l'une ou l'autre, l'app rédige gratuitement à partir de modèles de textes (lib/modeles.ts).
 export function acces(): "anthropic" | "passerelle" | null {
   if (process.env.ANTHROPIC_API_KEY) return "anthropic";
-  if (process.env.AI_GATEWAY_API_KEY || process.env.VERCEL) return "passerelle";
+  if (process.env.AI_GATEWAY_API_KEY) return "passerelle";
   return null;
 }
 
@@ -61,11 +61,11 @@ function contexte(f: FaitsDuJour, idee: Idee, dejaPublies: string[], aRemplacer?
 export async function rediger(f: FaitsDuJour, idee: Idee, dejaPublies: string[], aRemplacer?: string): Promise<Brouillon> {
   const faits = faitsPour(idee, f.faits);
   const mode = acces();
-  if (!mode) return brouillonSansIA(f, idee);
+  if (!mode) return { idee: idee.id, ...redigerSansIA(f, idee, dejaPublies, aRemplacer), faits };
 
   if (mode === "passerelle") {
     const client = new Anthropic({
-      apiKey: process.env.AI_GATEWAY_API_KEY || (await getVercelOidcToken()),
+      apiKey: process.env.AI_GATEWAY_API_KEY,
       baseURL: "https://ai-gateway.vercel.sh",
     });
     const r = await client.messages.create({
@@ -91,18 +91,4 @@ export async function rediger(f: FaitsDuJour, idee: Idee, dejaPublies: string[],
   });
   if (r.stop_reason === "refusal" || !r.parsed_output) throw new Error("La rédaction a échoué pour l'idée " + idee.nom);
   return { idee: idee.id, ...r.parsed_output, faits };
-}
-
-// Sans clé API : un brouillon simple qui liste les faits, pour tester l'interface de bout en bout.
-function brouillonSansIA(f: FaitsDuJour, idee: Idee): Brouillon {
-  const faits = faitsPour(idee, f.faits);
-  const lignes = faits
-    .filter((x) => x.id !== "compte_a_rebours" || idee.id === "cause")
-    .map((x) => `• ${x.titre} (${Object.entries(x.chiffres).map(([k, v]) => `${k.replaceAll("_", " ")} : ${v}`).join(", ")})`);
-  return {
-    idee: idee.id,
-    titre: idee.nom,
-    texte: `Brouillon sans IA (la clé Claude n'est pas encore configurée). Faits retenus pour ce post :\n${lignes.join("\n")}`,
-    faits,
-  };
 }

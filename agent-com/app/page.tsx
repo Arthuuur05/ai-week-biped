@@ -127,7 +127,7 @@ export default function Studio() {
           </div>
           <div className="etats">
             <Pastille ok={etat.stockage === "supabase"} texte={etat.stockage === "supabase" ? "Supabase connecté" : "Historique local"} />
-            <Pastille ok={etat.ia} texte={etat.ia ? "Rédaction Claude" : "Clé Claude manquante"} />
+            <Pastille ok texte={etat.ia ? "Rédaction Claude" : "Rédaction gratuite"} />
           </div>
         </div>
       </header>
