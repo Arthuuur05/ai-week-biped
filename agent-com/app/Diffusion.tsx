@@ -178,7 +178,7 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
       };
       if ((canal === "email" || canal === "hubspot") && !EMAIL.test(reglages.emailTest)) throw new Error("Indique d'abord ton adresse de test, juste au-dessus");
       const b = await essai[canal]();
-      notifier(b.simule ? `${CANAUX[canal].nom} : envoi simulé (pas encore branché)` : `${CANAUX[canal].nom} : test envoyé ✓`);
+      notifier(b.simule ? (canal === "email" ? "Email pas encore parti : ajoute la clé Brevo dans Vercel (voir la carte Emails perso)" : `${CANAUX[canal].nom} : envoi simulé (pas encore branché)`) : `${CANAUX[canal].nom} : test envoyé ✓`);
     } catch (e) {
       notifier(e instanceof Error ? e.message : "Test impossible", true);
     } finally {
@@ -242,7 +242,12 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
           {demo && (
             <label className="champ-test">
               <span>Ton adresse de test</span>
-              <input type="email" placeholder="toi@exemple.fr" value={reglages.emailTest} onChange={(e) => regler({ emailTest: e.target.value.trim() })} />
+              <span className="champ-test-ligne">
+                <input type="email" placeholder="toi@exemple.fr" value={reglages.emailTest} onChange={(e) => regler({ emailTest: e.target.value.trim() })} />
+                <button type="button" className="bouton primaire" disabled={!!occupe || !EMAIL.test(reglages.emailTest)} onClick={() => tester("email")}>
+                  {occupe === "email" ? <><span className="rouage" /> Envoi…</> : "✉️ M'envoyer un email test"}
+                </button>
+              </span>
             </label>
           )}
         </div>

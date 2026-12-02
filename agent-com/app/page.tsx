@@ -252,8 +252,8 @@ function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string,
     try {
       const pied = `${journee.challenge} · jour ${journee.numero_jour}`;
       const b = await diffuser("email", liste.map((e) => ({ ...e, pied })), { titres: liste.map((e) => ({ titre: e.sujet, pour: e.pour })) });
-      setEnvoyes((s) => new Set([...s, ...liste.map((e) => e.pour)]));
-      notifier(b.simule ? `Envoi simulé : branche Brevo dans Connexions pour l'envoi réel` : demo ? `${b.ok} email${b.ok > 1 ? "s" : ""} envoyé${b.ok > 1 ? "s" : ""} vers ${reglages.emailTest}` : `${b.ok} email${b.ok > 1 ? "s" : ""} envoyé${b.ok > 1 ? "s" : ""}`);
+      if (!b.simule) setEnvoyes((s) => new Set([...s, ...liste.map((e) => e.pour)]));
+      notifier(b.simule ? "Email pas encore parti : ajoute la clé Brevo dans Vercel (voir Connexions)" : demo ? `${b.ok} email${b.ok > 1 ? "s" : ""} envoyé${b.ok > 1 ? "s" : ""} vers ${reglages.emailTest}` : `${b.ok} email${b.ok > 1 ? "s" : ""} envoyé${b.ok > 1 ? "s" : ""}`);
     } catch (e) {
       notifier(e instanceof Error ? e.message : "Envoi impossible", true);
     } finally {
@@ -297,12 +297,17 @@ function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string,
       <div className="liste-emails">
         {emails.map((e) => (
           <article key={e.pour + e.equipe} className={`email-carte ${ouvert === e.pour ? "ouvert" : ""}`}>
-            <button className="email-tete" onClick={() => setOuvert(ouvert === e.pour ? null : e.pour)} aria-expanded={ouvert === e.pour}>
-              <span className="email-avatar">{e.pour.charAt(0)}</span>
-              <span className="email-qui"><b>{e.pour}</b><span>{e.equipe}</span></span>
-              <span className={`email-scenario sc-${e.scenario}`}>{e.etiquette}</span>
-              <span className="email-sujet">{envoyes.has(e.pour) ? "✓ Envoyé · " : ""}{e.sujet}</span>
-            </button>
+            <div className="email-rangee">
+              <button className="email-tete" onClick={() => setOuvert(ouvert === e.pour ? null : e.pour)} aria-expanded={ouvert === e.pour}>
+                <span className="email-avatar">{e.pour.charAt(0)}</span>
+                <span className="email-qui"><b>{e.pour}</b><span>{e.equipe}</span></span>
+                <span className={`email-scenario sc-${e.scenario}`}>{e.etiquette}</span>
+                <span className="email-sujet">{e.sujet}</span>
+              </button>
+              <button className={`bouton ${envoyes.has(e.pour) ? "fantome" : "secondaire"} email-envoi`} disabled={envoi || envoyes.has(e.pour) || (!demo && !e.email)} onClick={() => envoyer([e])}>
+                {envoyes.has(e.pour) ? "✓ Envoyé" : "✉️ Envoyer"}
+              </button>
+            </div>
             {ouvert === e.pour && (
               <div className="email-corps">
                 <div className="apercu-mail">
