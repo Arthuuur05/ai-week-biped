@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     const data = await lireExport(await fichier.arrayBuffer());
     // Par défaut, le jour est celui où l'export a été généré.
     const jour = String(form.get("jour") || jourDe(data.exporteLe) || new Date().toISOString().slice(0, 10));
-    const faits = calculerFaits(data, jour, { avecPrenom: form.get("prenoms") === "on" });
+    const faits = calculerFaits(data, jour, { avecPrenom: form.get("prenoms") !== "off" });
     return Response.json(await enregistrerJournee(faits));
   } catch (e) {
     console.error(e);

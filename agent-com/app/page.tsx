@@ -4,6 +4,8 @@ import type { Fait } from "@/lib/faits";
 import { IDEES } from "@/lib/idees";
 import type { Journee, Post, Statut } from "@/lib/stockage";
 import Logo, { Pictogramme } from "./Logo";
+import Visuel from "./Visuel";
+import { visuelPour } from "@/lib/visuels";
 
 type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; erreur?: string };
 type Filtre = Statut | "tous";
@@ -125,10 +127,6 @@ export default function Studio() {
             <span className="sep" />
             <span className="produit">Studio de posts</span>
           </div>
-          <div className="etats">
-            <Pastille ok={etat.stockage === "supabase"} texte={etat.stockage === "supabase" ? "Supabase connecté" : "Historique local"} />
-            <Pastille ok texte={etat.ia ? "Rédaction Claude" : "Rédaction gratuite"} />
-          </div>
         </div>
       </header>
 
@@ -214,14 +212,6 @@ function ecrireLocal(b: { journees: Journee[]; posts: Post[] }) {
 }
 
 // --- éléments ----------------------------------------------------------------
-
-function Pastille({ ok, texte }: { ok: boolean; texte: string }) {
-  return (
-    <span className={`pastille ${ok ? "ok" : "attente"}`}>
-      <span className="point" /> {texte}
-    </span>
-  );
-}
 
 function Chargement() {
   return (
@@ -469,6 +459,13 @@ function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Jo
     setTexte(post.texte);
   }, [post.titre, post.texte]);
 
+  // Les anciens brouillons (avant la rédaction automatique) sont réécrits tout seuls à l'ouverture.
+  const dejaReecrit = useRef(false);
+  useEffect(() => {
+    if (brouillon && !dejaReecrit.current) { dejaReecrit.current = true; regenerer(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brouillon]);
+
   async function maj(champs: Partial<Post>, message?: string) {
     setOccupe("maj");
     try {
@@ -507,6 +504,7 @@ function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Jo
   }
 
   const faitsUtilises = Array.isArray(post.faits) ? (post.faits as Fait[]) : [];
+  const visuel = useMemo(() => visuelPour(post.idee, journee.faits.faits), [post.idee, journee]);
 
   return (
     <article className={`post statut-${post.statut} ${occupe === "regen" ? "regen" : ""}`}>
@@ -527,9 +525,14 @@ function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Jo
           <p className="compte-mots">{texte.trim().split(/\s+/).length} mots</p>
         </div>
       ) : (
-        <div className={`post-corps ${brouillon ? "brouillon" : ""}`}>
-          <h4>{post.titre}</h4>
-          <p>{post.texte}</p>
+        <div className="post-contenu">
+          <div className={`post-corps ${brouillon ? "brouillon" : ""}`}>
+            <h4>{post.titre}</h4>
+            <p>{post.texte}</p>
+          </div>
+          {visuel && (
+            <Visuel v={visuel} jour={`Jour ${journee.numero_jour}/${journee.faits.dureeJours}`} challenge={journee.challenge} nomFichier={`biped-${post.jour}-${post.idee}`} />
+          )}
         </div>
       )}
 
@@ -582,7 +585,7 @@ function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Jo
           </ul>
           {retouche && (
             <div className="version-ia">
-              <p className="vi-titre">Version d&apos;origine de l&apos;IA</p>
+              <p className="vi-titre">Version proposée à l&apos;origine</p>
               <p>{post.texte_ia}</p>
             </div>
           )}

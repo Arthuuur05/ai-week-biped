@@ -85,12 +85,17 @@ export async function lireExport(source: string | ArrayBuffer) {
 
 // --- calcul --------------------------------------------------------------
 
-// Un participant n'est jamais nommé dans les faits : on garde seulement son prénom si on l'autorise.
+// Prénom affiché d'un participant (avec l'initiale du nom si deux participants ont le même prénom).
+// Avec avecPrenom à false, on reste anonyme : "un membre de l'équipe X".
+let PRENOMS: Map<string, number> = new Map();
+function prenomDe(nom: string, avecPrenom: boolean, equipe: string): string {
+  if (!avecPrenom || !nom) return `un membre de ${equipe}`;
+  const [p, ...reste] = nom.split(/\s+/);
+  const prenom = p.charAt(0).toUpperCase() + p.slice(1);
+  return (PRENOMS.get(p.toLowerCase()) ?? 0) > 1 && reste[0] ? `${prenom} ${reste[0].charAt(0).toUpperCase()}.` : prenom;
+}
 function qui(l: Ligne, avecPrenom: boolean): string {
-  const equipe = texte(l["Équipe"]);
-  if (!avecPrenom) return `un membre de l'équipe ${equipe}`;
-  const prenom = texte(l["Nom"] ?? l["Membre"]).split(/\s+/)[0] || "un membre";
-  return `${prenom} (équipe ${equipe})`;
+  return prenomDe(texte(l["Nom"] ?? l["Membre"]), avecPrenom, texte(l["Équipe"]));
 }
 
 function ajouterJours(jour: string, n: number): string {
@@ -104,8 +109,11 @@ export function calculerFaits(
   jour: string,
   options: { avecPrenom?: boolean } = {},
 ): FaitsDuJour {
-  const avecPrenom = options.avecPrenom ?? false;
+  const avecPrenom = options.avecPrenom ?? true;
   const { params, membres, equipes, activites, defis, quiz, paliers, causes } = data;
+  PRENOMS = new Map();
+  membres.forEach((m) => { const p = texte(m["Nom"]).split(/\s+/)[0].toLowerCase(); PRENOMS.set(p, (PRENOMS.get(p) ?? 0) + 1); });
+  const quiAct = (a: Ligne) => prenomDe(texte(a["Membre"]), avecPrenom, texte(a["Équipe"]));
   const debut = jourDe(params["Début"]);
   const dureeJours = nombre(params["Durée (jours)"]) || 1;
   const numeroJour = Math.round((Date.parse(jour) - Date.parse(debut)) / 86_400_000) + 1;
@@ -139,7 +147,16 @@ export function calculerFaits(
     faits.push({
       id: "meilleur_marcheur",
       titre: "Meilleur marcheur depuis le début",
-      chiffres: { qui: qui(parPas[0], avecPrenom), pas: nombre(parPas[0]["Pas"]), km_environ: Math.round(nombre(parPas[0]["Pas"]) / 1500) },
+      chiffres: {
+        qui: qui(parPas[0], avecPrenom),
+        equipe: texte(parPas[0]["Équipe"]),
+        pas: nombre(parPas[0]["Pas"]),
+        km_environ: Math.round(nombre(parPas[0]["Pas"]) / 1500),
+        ...(parPas[1] && nombre(parPas[1]["Pas"]) > 0
+          ? { second: qui(parPas[1], avecPrenom), pas_second: nombre(parPas[1]["Pas"]), ecart_pas: nombre(parPas[0]["Pas"]) - nombre(parPas[1]["Pas"]) }
+          : {}),
+        ...(parPas[2] && nombre(parPas[2]["Pas"]) > 0 ? { troisieme: qui(parPas[2], avecPrenom), pas_troisieme: nombre(parPas[2]["Pas"]) } : {}),
+      },
       equipe: texte(parPas[0]["Équipe"]),
     });
   }
@@ -161,6 +178,7 @@ export function calculerFaits(
         plus_longue_activite: texte(plusLongue["Type"]),
         plus_longue_duree_min: nombre(plusLongue["Durée (min)"]),
         plus_longue_equipe: texte(plusLongue["Équipe"]),
+        plus_longue_qui: quiAct(plusLongue),
       },
     });
 
@@ -179,6 +197,7 @@ export function calculerFaits(
           exemple_duree_min: nombre(rare["Durée (min)"]),
           exemple_distance_km: Math.round(nombre(rare["Distance (m)"]) / 100) / 10,
           exemple_equipe: texte(rare["Équipe"]),
+          exemple_qui: quiAct(rare),
         },
       });
     }
@@ -191,12 +210,34 @@ export function calculerFaits(
       parEquipe.set(e, { points: v.points + nombre(a["Points (estimés)"]), n: v.n + 1 });
     });
     const top = [...parEquipe.entries()].sort((a, b) => b[1].points - a[1].points)[0];
+    // Points du jour par participant : la star du jour et son dauphin.
+    const parMembre = new Map<string, { points: number; n: number; equipe: string; qui: string }>();
+    duJour.forEach((a) => {
+      const k = texte(a["Membre"]);
+      const v = parMembre.get(k) ?? { points: 0, n: 0, equipe: texte(a["Équipe"]), qui: quiAct(a) };
+      parMembre.set(k, { ...v, points: v.points + nombre(a["Points (estimés)"]), n: v.n + 1 });
+    });
+    const stars = [...parMembre.values()].sort((a, b) => b.points - a.points);
+    const starEquipe = stars.find((x) => x.equipe === top[0]);
     faits.push({
       id: "equipe_du_jour",
       titre: `${top[0]} a été l'équipe la plus active aujourd'hui`,
-      chiffres: { equipe: top[0], activites: top[1].n, points_estimes: top[1].points },
+      chiffres: { equipe: top[0], activites: top[1].n, points_estimes: top[1].points, ...(starEquipe ? { star: starEquipe.qui, star_points: starEquipe.points } : {}) },
       equipe: top[0],
     });
+    if (stars[0]?.points > 0)
+      faits.push({
+        id: "top_du_jour",
+        titre: `${stars[0].qui} est le ou la plus active du jour`,
+        chiffres: {
+          qui: stars[0].qui,
+          equipe: stars[0].equipe,
+          points: stars[0].points,
+          activites: stars[0].n,
+          ...(stars[1] ? { second: stars[1].qui, equipe_second: stars[1].equipe, points_second: stars[1].points, ecart_points: stars[0].points - stars[1].points } : {}),
+        },
+        equipe: stars[0].equipe,
+      });
 
     // Part des activités synchronisées par Strava
     const strava = activites.filter((a) => texte(a["Source"]).toUpperCase() === "STRAVA").length;
@@ -258,10 +299,26 @@ export function calculerFaits(
       faits.push({
         id: "palier_proche",
         titre: `Palier « ${suivant.nom} » tout proche`,
-        chiffres: { qui: qui(m, avecPrenom), points: pts, palier: suivant.nom, points_manquants: suivant.points - pts },
+        chiffres: { qui: qui(m, avecPrenom), equipe: texte(m["Équipe"]), points: pts, palier: suivant.nom, points_manquants: suivant.points - pts },
         equipe: texte(m["Équipe"]),
       });
   });
+
+  // 8 bis. Leader individuel au général (points cumulés)
+  const parPoints = [...membres].sort((a, b) => nombre(b["Points"]) - nombre(a["Points"]));
+  if (parPoints[0] && nombre(parPoints[0]["Points"]) > 0)
+    faits.push({
+      id: "leader_individuel",
+      titre: "Meilleur score individuel depuis le début",
+      chiffres: {
+        qui: qui(parPoints[0], avecPrenom),
+        equipe: texte(parPoints[0]["Équipe"]),
+        points: nombre(parPoints[0]["Points"]),
+        ...(parPoints[1] ? { second: qui(parPoints[1], avecPrenom), points_second: nombre(parPoints[1]["Points"]), ecart_points: nombre(parPoints[0]["Points"]) - nombre(parPoints[1]["Points"]) } : {}),
+        ...(parPoints[2] ? { troisieme: qui(parPoints[2], avecPrenom), points_troisieme: nombre(parPoints[2]["Points"]) } : {}),
+      },
+      equipe: texte(parPoints[0]["Équipe"]),
+    });
 
   // 9. Cumul depuis le début (sert au bilan à mi-parcours)
   const jusquIci = activites.filter((a) => jourDe(a["Date"]) <= jour);

@@ -21,7 +21,7 @@ Règles :
 - Français, tutoiement collectif ("vous"), ton positif et sportif, 2 à 4 emojis maximum.
 - 40 à 90 mots, sauf le bilan à mi-parcours : 120 à 180 mots.
 - Utilise uniquement les chiffres fournis dans les faits. N'invente aucun chiffre, aucun nom, aucun événement.
-- Ne nomme jamais une personne : parle des équipes, ou de "un membre de l'équipe X" si le fait le dit ainsi. Si un prénom est fourni dans les faits, tu peux l'utiliser.
+- Cite les prénoms fournis dans les faits pour mettre les gens en avant, jamais de nom de famille. Ne nomme jamais une personne pour la mettre en défaut (personne à 0 point, équipe en retard).
 - Traduis en français les noms de sport en anglais (Swim = natation, Ride = vélo, WeightTraining = musculation…).
 - Termine par une invitation à l'action.
 - titre : 3 à 8 mots, sans emoji.`;

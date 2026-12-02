@@ -205,3 +205,10 @@ h1, h2, h3, h4 { letter-spacing: -.01em; }
   .etiquette-idee { order: 5; }
 }
 @media (max-width: 980px) { .principal { order: -1; } }
+
+/* Post : texte + visuel côte à côte */
+.post-contenu { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 20px; align-items: start; }
+.visuel { display: flex; flex-direction: column; gap: 10px; }
+.visuel svg { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--bord); display: block; }
+.visuel .bouton { width: 100%; justify-content: center; }
+@media (max-width: 760px) { .post-contenu { grid-template-columns: 1fr; } .visuel { max-width: 360px; } }

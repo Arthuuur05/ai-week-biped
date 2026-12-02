@@ -34,6 +34,20 @@ export const IDEES: Idee[] = [
     faits: ["meilleur_marcheur"],
   },
   {
+    id: "star_du_jour",
+    emoji: "⚡",
+    nom: "Star du jour",
+    consigne: "Mets en avant la personne qui a marqué le plus de points aujourd'hui et la personne juste derrière, avec l'écart. Crée du suspense pour l'après-midi.",
+    faits: ["top_du_jour"],
+  },
+  {
+    id: "maillot_jaune",
+    emoji: "👑",
+    nom: "Course au maillot jaune",
+    consigne: "Présente le podium individuel au général (points cumulés) et l'écart entre le premier et le deuxième. Ton de commentateur.",
+    faits: ["leader_individuel"],
+  },
+  {
     id: "sport_original",
     emoji: "🤸",
     nom: "Sport le plus original",
