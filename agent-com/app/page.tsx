@@ -8,6 +8,7 @@ import Visuel from "./Visuel";
 import { visuelPour } from "@/lib/visuels";
 import type { Alerte } from "@/lib/alertes";
 import { emailsDuJour, type Email } from "@/lib/emails";
+import { emailHtml } from "@/lib/emailHtml";
 import { Connexions, DiffusionProvider, PastilleMode, useDiffusion } from "./Diffusion";
 
 type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; connecteurs?: { push: boolean; slack: boolean; email: boolean; hubspot: boolean; webhook: boolean; base: boolean }; erreur?: string };
@@ -310,12 +311,7 @@ function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string,
             </div>
             {ouvert === e.pour && (
               <div className="email-corps">
-                <div className="apercu-mail">
-                  <div className="am-bandeau"><span>biped · challenge</span><b>{e.sujet}</b></div>
-                  <pre>{e.corps}</pre>
-                  <div className="am-filet" />
-                  <p className="am-pied">{journee.challenge} · jour {journee.numero_jour}</p>
-                </div>
+                <ApercuEmail html={emailHtml(e.sujet, e.corps, `${journee.challenge} · jour ${journee.numero_jour}`, e.stats)} />
                 <p className="email-ligne">À : {demo ? <><s>{e.email ?? "adresse absente"}</s> → {reglages.emailTest || "ton adresse de test"}</> : e.email ?? "adresse absente de l'export"}</p>
                 <div className="post-actions">
                   <button className="bouton primaire" disabled={envoi || envoyes.has(e.pour) || (!demo && !e.email)} onClick={() => envoyer([e])}>{envoyes.has(e.pour) ? "✓ Envoyé" : demo ? "M'envoyer cet email" : "Envoyer"}</button>
@@ -330,6 +326,15 @@ function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string,
         ))}
       </div>
     </section>
+  );
+}
+
+// Aperçu fidèle : le même HTML que l'email envoyé, dans un cadre isolé qui prend sa hauteur.
+function ApercuEmail({ html }: { html: string }) {
+  const [h, setH] = useState(700);
+  return (
+    <iframe className="apercu-iframe" title="Aperçu de l'email" srcDoc={html} style={{ height: h }} sandbox="allow-same-origin"
+      onLoad={(ev) => { const d = ev.currentTarget.contentDocument; if (d) setH(d.documentElement.scrollHeight + 4); }} />
   );
 }
 

@@ -5,6 +5,8 @@
 // - HubSpot : HUBSPOT_TOKEN (appli privée du CRM gratuit, droits contacts + notes) ;
 // - Webhook : WEBHOOK_URL (+ WEBHOOK_SECRET) pour pousser vers la base de données ou l'appli du client.
 
+import { emailHtml, type StatsEmail } from "./emailHtml";
+
 export type Canal = "push" | "slack" | "email" | "hubspot" | "webhook";
 
 export function connecteurs() {
@@ -70,34 +72,20 @@ export async function envoyerSlack(titre: string, texte: string, contexte: strin
 
 // --- Email (Brevo) ----------------------------------------------------------------
 
-export function emailHtml(sujet: string, corps: string, pied: string) {
-  const paragraphes = echapper(corps).split(/\n{2,}/).map((p) => `<p style="margin:0 0 16px">${p.replace(/\n/g, "<br>")}</p>`).join("");
-  return `<!doctype html><html><body style="margin:0;background:#eef0f7;padding:24px 12px;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:20px;overflow:hidden">
-<tr><td style="background:#050816;background-image:linear-gradient(135deg,#050816,#2a1a7a);padding:28px 32px">
-<div style="color:#a89cf7;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">biped · challenge</div>
-<div style="color:#ffffff;font-size:22px;font-weight:800;line-height:1.25;margin-top:8px">${echapper(sujet)}</div>
-</td></tr>
-<tr><td style="padding:28px 32px 12px;color:#0f172a;font-size:16px;line-height:1.6">${paragraphes}</td></tr>
-<tr><td style="padding:0 32px 28px"><div style="height:4px;border-radius:4px;background:linear-gradient(90deg,#6650d8,#22a447)"></div></td></tr>
-<tr><td style="padding:0 32px 28px;color:#64748b;font-size:12px">${echapper(pied)}</td></tr>
-</table></td></tr></table></body></html>`;
-}
 
 // Resend (gratuit, sans vérification) : sans domaine vérifié, il n'envoie qu'à l'adresse du compte, parfait pour la démo.
-async function envoyerResend(cle: string, a: string, sujet: string, corps: string, pied: string) {
+async function envoyerResend(cle: string, a: string, sujet: string, corps: string, pied: string, stats?: StatsEmail | null) {
   const nom = process.env.EMAIL_NOM_EXPEDITEUR ?? "biped";
   const r = await appeler("Resend", "https://api.resend.com/emails", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${cle}` },
-    body: JSON.stringify({ from: `${nom} <${process.env.RESEND_EXPEDITEUR ?? "onboarding@resend.dev"}>`, to: [a], subject: sujet, text: corps, html: emailHtml(sujet, corps, pied) }),
+    body: JSON.stringify({ from: `${nom} <${process.env.RESEND_EXPEDITEUR ?? "onboarding@resend.dev"}>`, to: [a], subject: sujet, text: corps, html: emailHtml(sujet, corps, pied, stats) }),
   });
   if (!r.ok) throw new Error(`L'envoi a échoué (${r.status}) : ${(await r.text()).slice(0, 200)}`);
 }
 
-export async function envoyerEmail(a: string, nom: string, sujet: string, corps: string, pied = "Envoyé depuis le Studio biped") {
-  if (process.env.RESEND_API_KEY) return envoyerResend(process.env.RESEND_API_KEY.trim().replace(/^["']|["']$/g, ""), a, sujet, corps, pied);
+export async function envoyerEmail(a: string, nom: string, sujet: string, corps: string, pied = "Envoyé depuis le Studio biped", stats?: StatsEmail | null) {
+  if (process.env.RESEND_API_KEY) return envoyerResend(process.env.RESEND_API_KEY.trim().replace(/^["']|["']$/g, ""), a, sujet, corps, pied, stats);
   const cle = process.env.BREVO_API_KEY?.trim();
   const de = process.env.EMAIL_EXPEDITEUR;
   if (!cle || !de) throw new NonConfigure("L'envoi d'emails n'est pas encore branché");
@@ -109,7 +97,7 @@ export async function envoyerEmail(a: string, nom: string, sujet: string, corps:
       to: [{ email: a, name: nom }],
       subject: sujet,
       textContent: corps,
-      htmlContent: emailHtml(sujet, corps, pied),
+      htmlContent: emailHtml(sujet, corps, pied, stats),
     }),
   });
   if (!r.ok) throw new Error(`L'envoi a échoué (${r.status}) : ${(await r.text()).slice(0, 200)}`);

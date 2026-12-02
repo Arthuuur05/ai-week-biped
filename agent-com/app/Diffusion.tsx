@@ -170,7 +170,7 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
         push: () => diffuser("push", [{ titre: "🎉 Ça marche !", message: `Les notifications du challenge ${journee.challenge} arrivent bien sur ce téléphone.` }], { titres: [{ titre: "🎉 Test push" }] }),
         email: () => {
           const e = emails[0];
-          return diffuser("email", [{ email: reglages.emailTest, pour: e?.pour ?? "toi", sujet: e?.sujet ?? "Test biped", corps: e?.corps ?? "Ceci est un test.", pied: ctx }], { titres: [{ titre: `Test · ${e?.sujet ?? "email"}`, pour: e?.pour }] });
+          return diffuser("email", [{ email: reglages.emailTest, pour: e?.pour ?? "toi", sujet: e?.sujet ?? "Test biped", corps: e?.corps ?? "Ceci est un test.", pied: ctx, stats: e?.stats }], { titres: [{ titre: `Test · ${e?.sujet ?? "email"}`, pour: e?.pour }] });
         },
         slack: () => diffuser("slack", [{ titre: "🔌 Le Studio biped est branché", texte: "Les posts validés arriveront ici, prêts à être publiés.", contexte: ctx }], { titres: [{ titre: "Test Slack" }] }),
         hubspot: () => diffuser("hubspot", [{ email: reglages.emailTest, prenom: "Test", note: `Test de synchronisation depuis le Studio biped (${ctx}).` }], { titres: [{ titre: "Contact de test" }] }),

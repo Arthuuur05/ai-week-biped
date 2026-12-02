@@ -371,3 +371,4 @@ a.bouton { text-decoration: none; display: inline-flex; align-items: center; }
 .email-rangee { display: flex; align-items: center; gap: 8px; padding-right: 12px; }
 .email-rangee .email-tete { flex: 1; min-width: 0; }
 .email-envoi { flex: none; }
+.apercu-iframe { width: 100%; border: 0; border-radius: 16px; background: #eef0f7; margin: 6px 0; display: block; }

@@ -1,3 +1,4 @@
+import type { StatsEmail } from "@/lib/emailHtml";
 import { NonConfigure, envoyerEmail, envoyerPush, envoyerSlack, envoyerWebhook, synchroniserHubspot, type Canal } from "@/lib/connecteurs";
 
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
       for (const e of elements.slice(0, 100)) {
         const a = redir || s(e.email);
         if (!EMAIL.test(a)) { resultats.push({ ok: false, erreur: "Adresse absente" }); continue; }
-        await un(() => envoyerEmail(a, s(e.pour), redir ? `[Démo · pour ${s(e.pour)}] ${s(e.sujet)}` : s(e.sujet), s(e.corps), s(e.pied) || undefined));
+        await un(() => envoyerEmail(a, s(e.pour), redir ? `[Démo · pour ${s(e.pour)}] ${s(e.sujet)}` : s(e.sujet), s(e.corps), s(e.pied) || undefined, (e.stats as StatsEmail) ?? null));
       }
     } else if (canal === "slack") {
       for (const e of elements.slice(0, 10)) await un(() => envoyerSlack(s(e.titre), s(e.texte), s(e.contexte)));
