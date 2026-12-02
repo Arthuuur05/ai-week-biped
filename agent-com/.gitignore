@@ -1,0 +1,4 @@
+node_modules/
+.next/
+*.xlsx
+next-env.d.ts
