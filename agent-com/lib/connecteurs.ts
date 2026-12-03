@@ -118,6 +118,30 @@ export async function annoncerPropositions(
   return true;
 }
 
+// Alerte à l'équipe biped : le bilan pour l'entreprise cliente (mi-parcours ou fin) est prêt.
+// Il reste à le relire dans le Studio avant de l'envoyer : rien ne part tout seul.
+export async function annoncerBilan(
+  b: { titre: string; sujet: string; indicateurs: { valeur: string; libelle: string }[]; points_forts: string[]; kit: number },
+  contexte: string,
+  lien?: string,
+) {
+  const url = process.env.SLACK_WEBHOOK_URL;
+  if (!url) return false;
+  const titre = `📊 ${b.titre} prêt pour l'entreprise cliente`;
+  const blocks: unknown[] = [
+    { type: "header", text: { type: "plain_text", text: titre, emoji: true } },
+    { type: "context", elements: [{ type: "mrkdwn", text: `${contexte} · préparé par ${AGENT}` }] },
+    { type: "section", text: { type: "mrkdwn", text: `*${b.sujet}*\n\n${b.indicateurs.slice(0, 4).map((i) => `• *${i.valeur}* ${i.libelle}`).join("\n")}` } },
+    ...(b.points_forts.length ? [{ type: "section", text: { type: "mrkdwn", text: `*Ce qui marche*\n${b.points_forts.slice(0, 3).map((p) => `• ${p}`).join("\n")}` } }] : []),
+    { type: "context", elements: [{ type: "mrkdwn", text: `🎁 + ${b.kit} visuel${b.kit > 1 ? "s" : ""} prêt${b.kit > 1 ? "s" : ""} à poster dans le canal interne du client` }] },
+    ...(lien ? [{ type: "actions", elements: [{ type: "button", style: "primary", action_id: "ouvrir", text: { type: "plain_text", text: "Relire le bilan", emoji: true }, url: lien }] }] : []),
+    { type: "context", elements: [{ type: "mrkdwn", text: "🛡️ À relire et valider par l'équipe biped avant tout envoi au client." }] },
+  ];
+  const r = await appeler("Slack", url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: titre, blocks }) });
+  if (!r.ok) throw new Error(`Slack a refusé l'envoi (${r.status})`);
+  return true;
+}
+
 // --- Email (Brevo) ----------------------------------------------------------------
 
 

@@ -12,6 +12,7 @@ import { visuelPour } from "@/lib/visuels";
 import type { Alerte } from "@/lib/alertes";
 import { emailsDuJour, type Email } from "@/lib/emails";
 import { emailHtml } from "@/lib/emailHtml";
+import { bilanClient, bilanClientHtml, jourMiParcours, kitInterne, type TypeBilan } from "@/lib/bilans";
 import { Connexions, DiffusionProvider, PastilleMode, useDiffusion } from "./Diffusion";
 
 type Etat = { journees: Journee[]; posts: Post[]; stockage: "supabase" | "local" | "temporaire"; ia: boolean; connecteurs?: { push: boolean; slack: boolean; email: boolean; hubspot: boolean; webhook: boolean; base: boolean }; erreur?: string };
@@ -32,7 +33,8 @@ export default function Studio() {
   const [filtre, setFiltre] = useState<Filtre>("a_valider");
   const [enCours, setEnCours] = useState<{ type: "import" | "generer"; n: number } | null>(null);
   const [toast, setToast] = useState<{ texte: string; erreur?: boolean } | null>(null);
-  const [vue, setVue] = useState<"posts" | "notifs" | "emails" | "connexions">("posts");
+  const [vue, setVue] = useState<"posts" | "bilans" | "notifs" | "emails" | "connexions">("posts");
+  useEffect(() => { if (new URLSearchParams(location.search).get("vue") === "bilans") setVue("bilans"); }, []);
 
   const notifier = useCallback((texte: string, erreur = false) => {
     setToast({ texte, erreur });
@@ -67,7 +69,7 @@ export default function Studio() {
 
   const journee = etat?.journees.find((j) => j.challenge === sel?.challenge && j.jour === sel?.jour) ?? null;
   const postsDuJour = useMemo(
-    () => (etat?.posts ?? []).filter((p) => p.challenge === sel?.challenge && p.jour === sel?.jour),
+    () => (etat?.posts ?? []).filter((p) => p.challenge === sel?.challenge && p.jour === sel?.jour && !p.idee.startsWith("bilan_client")),
     [etat, sel],
   );
   const visibles = postsDuJour.filter((p) => filtre === "tous" || p.statut === filtre);
@@ -87,8 +89,10 @@ export default function Studio() {
       setEtat((e) =>
         e ? { ...e, journees: [j, ...e.journees.filter((x) => !(x.challenge === j.challenge && x.jour === j.jour))] } : e,
       );
-      const prop = j.proposition as { posts: Post[]; slack: boolean; raison?: string } | undefined;
-      if (prop?.posts.length) setEtat((e) => (e ? { ...e, posts: [...prop.posts, ...e.posts] } : e));
+      const prop = j.proposition as { posts: Post[]; slack: boolean; raison?: string; bilan?: Post } | undefined;
+      const nouveaux = [...(prop?.posts ?? []), ...(prop?.bilan ? [prop.bilan] : [])];
+      if (nouveaux.length) setEtat((e) => (e ? { ...e, posts: [...nouveaux, ...e.posts] } : e));
+      if (prop?.bilan) setTimeout(() => notifier("📊 Bilan de mi-parcours prêt pour l'entreprise cliente (onglet Bilan client)"), 3400);
       setFiltre("a_valider");
       notifier(prop?.posts.length ? `${prop.posts.length} posts proposés${prop.slack ? ", équipe prévenue sur Slack" : ""}` : `Export du jour ${j.numero_jour} importé`);
     } catch (e) {
@@ -110,7 +114,8 @@ export default function Studio() {
       .then((r) => r.json())
       .then((j) => {
         if (j.erreur) throw new Error(j.erreur);
-        if (j.posts?.length) setEtat((e) => (e ? { ...e, posts: [...j.posts, ...e.posts] } : e));
+        const nouveaux = [...(j.posts ?? []), ...(j.bilan ? [j.bilan] : [])];
+        if (nouveaux.length) setEtat((e) => (e ? { ...e, posts: [...nouveaux, ...e.posts] } : e));
         if (j.posts?.length) notifier(`${j.posts.length} posts proposés${j.slack ? ", équipe prévenue sur Slack" : ""}`);
       })
       .catch((e) => notifier(e instanceof Error ? e.message : "Proposition impossible", true))
@@ -155,6 +160,9 @@ export default function Studio() {
           <main className="principal">
             <nav className="onglets" aria-label="Vue">
               <button className={vue === "posts" ? "actif" : ""} onClick={() => setVue("posts")}>📝 Posts du fil</button>
+              <button className={vue === "bilans" ? "actif" : ""} onClick={() => setVue("bilans")}>
+                📊 Bilan client {etat.posts.some((p) => p.challenge === journee.challenge && p.idee.startsWith("bilan_client") && p.statut === "a_valider") && <span className="compteur nouveau">1</span>}
+              </button>
               <button className={vue === "notifs" ? "actif" : ""} onClick={() => setVue("notifs")}>
                 🔔 Notifications <span className="compteur">{(journee.faits.alertes ?? []).length}</span>
               </button>
@@ -163,7 +171,9 @@ export default function Studio() {
               </button>
               <button className={vue === "connexions" ? "actif" : ""} onClick={() => setVue("connexions")}>🔌 Connexions</button>
             </nav>
-            {vue === "connexions" ? (
+            {vue === "bilans" ? (
+              <Bilans journee={journee} posts={etat.posts.filter((p) => p.challenge === journee.challenge && p.idee.startsWith("bilan_client"))} onMaj={(p) => setEtat((e) => (e ? { ...e, posts: e.posts.some((x) => x.id === p.id) ? e.posts.map((x) => (x.id === p.id ? p : x)) : [p, ...e.posts] } : e))} notifier={notifier} />
+            ) : vue === "connexions" ? (
               <Connexions journee={journee} notifier={notifier} />
             ) : vue === "emails" ? (
               <Emails journee={journee} notifier={notifier} />
@@ -315,6 +325,101 @@ function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string,
                 </div>
               </div>
             )}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// Bilan pour l'entreprise cliente (la personne qui a acheté le challenge) + kit de visuels pour
+// son canal interne. Préparé tout seul à mi-parcours, relu par biped avant tout envoi.
+function Bilans({ journee, posts, onMaj, notifier }: { journee: Journee; posts: Post[]; onMaj: (p: Post) => void; notifier: (t: string, e?: boolean) => void }) {
+  const f = journee.faits;
+  const mi = jourMiParcours(f);
+  const [type, setType] = useState<TypeBilan>(f.numeroJour >= f.dureeJours ? "fin" : "mi_parcours");
+  const [entreprise, setEntreprise] = useState("Client A");
+  useEffect(() => { try { setEntreprise(localStorage.getItem("biped-entreprise") || "Client A"); } catch {} }, []);
+  const changerEntreprise = (v: string) => { setEntreprise(v); try { localStorage.setItem("biped-entreprise", v); } catch {} };
+  const bilan = useMemo(() => bilanClient(f, type), [f, type]);
+  const kit = useMemo(() => kitInterne(f, type), [f, type]);
+  const post = [...posts].sort((a, b) => b.cree_le.localeCompare(a.cree_le)).find((p) => p.idee === `bilan_client_${type}`);
+  const [occupe, setOccupe] = useState("");
+
+  async function preparer() {
+    setOccupe("prep");
+    try {
+      const r = await fetch("/api/bilan", { method: "POST", body: JSON.stringify({ challenge: journee.challenge, jour: journee.jour, faits: f, type }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erreur);
+      onMaj(j);
+      notifier("Bilan préparé, équipe prévenue sur Slack");
+    } catch (e) { notifier(e instanceof Error ? e.message : "Bilan impossible", true); } finally { setOccupe(""); }
+  }
+  async function statut(s: Statut, message: string) {
+    if (!post) return;
+    setOccupe("maj");
+    try {
+      const r = await fetch(`/api/posts/${post.id}`, { method: "PATCH", body: JSON.stringify({ statut: s, post }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erreur);
+      onMaj(j);
+      notifier(message);
+    } catch (e) { notifier(e instanceof Error ? e.message : "Erreur", true); } finally { setOccupe(""); }
+  }
+  async function copier(t: string, message: string) {
+    try { await navigator.clipboard.writeText(t); notifier(message); } catch { notifier("Copie impossible", true); }
+  }
+
+  if (!bilan) return <div className="vide"><p>Réimporte l&apos;export pour préparer le bilan.</p></div>;
+  const corps = bilan.corps.replace("Bonjour,", `Bonjour,`);
+  const etatBilan = !post ? "Pas encore préparé" : post.statut === "publie" ? "✓ Envoyé au client" : post.statut === "valide" ? "Validé, prêt à envoyer" : "À relire";
+
+  return (
+    <section className="bilans">
+      <div className="barre-outils">
+        <div>
+          <p className="surtitre">Pour la personne qui a acheté le challenge</p>
+          <h1>Bilan client</h1>
+        </div>
+        <p className="aide-agent">✦ {AGENT} prépare ce bilan tout seul au jour {mi} sur {f.dureeJours}, puis le dernier jour, et prévient l&apos;équipe sur Slack.</p>
+      </div>
+      <nav className="segments" aria-label="Type de bilan">
+        <button className={type === "mi_parcours" ? "actif" : ""} onClick={() => setType("mi_parcours")}>📊 Mi-parcours <span className="compteur">J{mi}</span></button>
+        <button className={type === "fin" ? "actif" : ""} onClick={() => setType("fin")}>🏁 Fin de challenge <span className="compteur">J{f.dureeJours}</span></button>
+      </nav>
+      <div className={`bandeau-mode ${post?.statut === "publie" ? "reel" : "demo"}`}>
+        {type === "mi_parcours" && f.numeroJour < mi
+          ? <>⏳ <span>On est au jour {f.numeroJour} : {AGENT} préparera ce bilan au jour {mi}. Tu peux le générer dès maintenant avec les chiffres à date.</span></>
+          : <>🛡️ <span>Statut : <b>{etatBilan}</b>. Rien ne part au client sans validation de l&apos;équipe biped. Aucun participant n&apos;est nommé.</span></>}
+      </div>
+      <label className="champ-entreprise">Entreprise cliente <input value={entreprise} onChange={(e) => changerEntreprise(e.target.value)} placeholder="Client A" /></label>
+
+      <div className="bilan-grille">
+        <ApercuEmail html={bilanClientHtml({ ...bilan, corps }, entreprise || "Client A", `${journee.challenge} · préparé par ${AGENT} pour biped`)} />
+      </div>
+      <div className="post-actions">
+        {!post && <button className="bouton primaire" disabled={!!occupe} onClick={preparer}>{occupe === "prep" ? "Préparation…" : `✦ Préparer le bilan maintenant`}</button>}
+        {post?.statut === "a_valider" && <button className="bouton primaire" disabled={!!occupe} onClick={() => statut("valide", "Bilan validé")}>✓ Valider</button>}
+        {post?.statut === "valide" && <button className="bouton primaire" disabled={!!occupe} onClick={() => statut("publie", "Bilan marqué comme envoyé")}>📨 Marquer comme envoyé</button>}
+        <button className="bouton secondaire" onClick={() => copier(`${bilan.sujet}\n\n${corps}`, "Bilan copié, prêt à coller dans un email")}>Copier l&apos;email</button>
+        <a className="bouton secondaire" href={`mailto:?subject=${encodeURIComponent(bilan.sujet)}&body=${encodeURIComponent(corps)}`}>Ouvrir dans ma messagerie</a>
+        {post && <button className="bouton fantome" disabled={!!occupe} onClick={preparer}>↻ Recalculer avec les derniers chiffres</button>}
+      </div>
+
+      <div className="barre-outils kit-titre">
+        <div>
+          <p className="surtitre">Kit de communication interne</p>
+          <h2>Visuels prêts à poster par le client</h2>
+        </div>
+        <p className="aide-agent">À glisser dans le bilan : l&apos;entreprise les poste sur Teams, Slack ou l&apos;intranet pour relancer ses équipes.</p>
+      </div>
+      <div className="kit">
+        {kit.map((k) => (
+          <article key={k.id} className="kit-carte">
+            <Visuel v={k.visuel} jour={`Jour ${f.numeroJour}/${f.dureeJours}`} challenge={journee.challenge} nomFichier={`kit-${type}-${k.id}`} />
+            <p className="kit-message">{k.message}</p>
+            <button className="bouton secondaire" onClick={() => copier(k.message, "Message copié")}>Copier le message</button>
           </article>
         ))}
       </div>

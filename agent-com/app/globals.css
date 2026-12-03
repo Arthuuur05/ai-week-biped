@@ -383,3 +383,31 @@ a.bouton { text-decoration: none; display: inline-flex; align-items: center; }
 .pied-marque { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 28px 16px 40px; font-size: .82rem; color: var(--doux); opacity: .8; }
 .connexion-marque { display: inline-flex; align-items: center; gap: 12px; font-size: 2.4rem; font-weight: 800; letter-spacing: -.02em; margin-bottom: 6px; }
 .connexion .surtitre { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Personnalisation des visuels */
+.visuel-actions { flex-wrap: wrap; }
+.visuel-actions .bouton.actif { background: var(--carte-3); color: var(--texte); }
+.perso { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 14px; background: var(--carte-2); border: 1px solid var(--bord); font-size: .85rem; }
+.perso-ligne { display: flex; flex-direction: column; gap: 6px; }
+.perso-ligne > span, .perso-champs label { color: var(--doux); font-weight: 650; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+.pastilles { display: flex; flex-wrap: wrap; gap: 6px; }
+.pastilles button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--bord); background: var(--carte); color: var(--texte); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: .8rem; text-transform: capitalize; }
+.pastilles button.actif { border-color: var(--violet-3); background: rgba(102,80,216,.25); }
+.pastilles i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid transparent; display: inline-block; }
+.perso-champs { display: flex; flex-direction: column; gap: 8px; }
+.perso-champs label { display: flex; flex-direction: column; gap: 4px; }
+.perso-champs input { text-transform: none; letter-spacing: 0; font: inherit; font-size: .88rem; color: var(--texte); background: var(--carte); border: 1px solid var(--bord-fort); border-radius: 10px; padding: 7px 10px; }
+.perso-champs input[type=file] { padding: 6px; font-size: .78rem; }
+.perso-bas { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Bilan client */
+.onglets .compteur.nouveau { background: var(--vert-2); color: #050816; font-weight: 800; }
+.champ-entreprise { display: flex; align-items: center; gap: 10px; color: var(--doux); font-weight: 650; font-size: .9rem; margin-bottom: 12px; }
+.champ-entreprise input { font: inherit; color: var(--texte); background: var(--carte); border: 1px solid var(--bord-fort); border-radius: 10px; padding: 7px 12px; min-width: 200px; }
+.bilan-grille { max-width: 640px; }
+.bilans .post-actions { margin: 10px 0 28px; flex-wrap: wrap; }
+.kit-titre { margin-top: 12px; }
+.kit-titre h2 { margin: 2px 0 0; font-size: 1.35rem; }
+.kit { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.kit-carte { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--rayon); background: var(--carte); border: 1px solid var(--bord); }
+.kit-message { margin: 0; font-size: .9rem; color: var(--doux); line-height: 1.5; }

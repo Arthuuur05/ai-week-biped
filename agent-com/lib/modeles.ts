@@ -22,146 +22,121 @@ const n = (v: unknown) => Number(v ?? 0).toLocaleString("fr-FR");
 const pl = (v: unknown, mot: string, motPluriel = mot + "s") => `${n(v)} ${Number(v) > 1 ? motPluriel : mot}`;
 const s = (v: unknown) => (Number(v) > 1 ? "s" : "");
 
+// Petites touches humaines : le moment de la semaine et du challenge, dites comme le dirait
+// un collègue qui anime le challenge, pas comme un robot qui récite un classement.
+const tirer = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const jourSemaine = (f: FaitsDuJour) => JOURS[new Date(`${f.jour}T12:00:00`).getDay()];
+function moment(f: FaitsDuJour): string {
+  const restants = f.dureeJours - f.numeroJour;
+  const js = jourSemaine(f);
+  if (f.numeroJour <= 1) return tirer(["Premier jour, et ça démarre déjà fort.", `Ce ${js}, le challenge est lancé.`, "Jour 1 : tout le monde part de zéro, et pourtant…"]);
+  if (restants <= 0) return tirer(["Dernier jour. On y est.", "C'est le grand final aujourd'hui.", `Ce ${js}, c'est la der.`]);
+  if (restants === 1) return tirer(["Avant-dernier jour : la ligne d'arrivée est en vue.", "Plus que demain après aujourd'hui. Ça se resserre."]);
+  if (f.numeroJour === Math.ceil(f.dureeJours / 2)) return tirer(["On passe la moitié du challenge aujourd'hui.", "Mi-parcours ! Le moment de regarder où on en est."]);
+  return tirer([
+    js === "lundi" ? "Reprise du lundi, et le challenge n'a pas attendu le café." : js === "vendredi" ? "Vendredi, la semaine se termine mais pas le challenge." : js === "mercredi" ? "Milieu de semaine, milieu de l'effort." : `Jour ${f.numeroJour} sur ${f.dureeJours}.`,
+    `Jour ${f.numeroJour}, et on ne lâche rien.`,
+    `On est ${js}, jour ${f.numeroJour} du challenge.`,
+  ]);
+}
+
 const MODELES: Record<string, Modele[]> = {
   classement_equipes: [
-    (c) => { const k = c("classement"); if (!k) return null; return { titre: `${k.equipe_en_tete} fait la course en tête`,
-      texte: `🏆 Pause de midi, point classement !\n\n🥇 ${k.equipe_en_tete} : ${n(k.points_en_tete)} pts\n🥈 ${k.equipe_suivante} : ${n(k.points_suivante)} pts\n\n${n(k.ecart_points)} points d'écart… Confortable ? Pas tant que ça : un bon après-midi de sport et tout peut basculer. Qui bouge ? 👟` }; },
-    (c, f) => { const k = c("classement"); if (!k) return null; return { titre: `Jour ${f.numeroJour} : ça chauffe au classement`,
-      texte: `📊 Jour ${f.numeroJour} sur ${f.dureeJours}. ${k.equipe_en_tete} tient la tête avec ${n(k.points_en_tete)} points, ${k.equipe_suivante} est en embuscade avec ${n(k.points_suivante)}.\n\nChaque marche, chaque séance, chaque défi compte. La suite s'écrit cet après-midi : à vous de jouer ! 🔥` }; },
-    (c) => { const k = c("classement"); if (!k) return null; return { titre: `${k.equipe_suivante}, la chasse est ouverte`,
-      texte: `⚡ ${k.equipe_en_tete} mène, ${k.equipe_suivante} poursuit… et ${n(k.ecart_points)} points les séparent.\n\nLes leaders vont-ils creuser l'écart ou se faire rattraper ? Réponse ce soir. En attendant : baskets aux pieds ! 💪` }; },
+    (c, f) => { const k = c("classement"); if (!k) return null; return { titre: `${k.equipe_en_tete} devant, pour l'instant`,
+      texte: `${moment(f)} Petit coup d'œil au classement : ${k.equipe_en_tete} est devant avec ${n(k.points_en_tete)} points, ${k.equipe_suivante} suit avec ${n(k.points_suivante)}.\n\n${n(k.ecart_points)} points d'écart, ça paraît beaucoup sur le papier. Mais on a déjà vu des après-midi tout changer. 👀` }; },
+    (c) => { const k = c("classement"); if (!k) return null; return { titre: "Le score à la pause déj",
+      texte: `🥇 ${k.equipe_en_tete} : ${n(k.points_en_tete)} pts\n🥈 ${k.equipe_suivante} : ${n(k.points_suivante)} pts\n\nVoilà pour les chiffres. Pour le reste, ça se joue sur une marche après le déjeuner, une séance ce soir, ou juste en prenant l'escalier. À vous de voir.` }; },
+    (c) => { const k = c("classement"); if (!k) return null; const serre = Number(k.ecart_points) < Number(k.points_en_tete) * 0.15; return { titre: serre ? "Ça se joue à rien" : `${k.equipe_suivante}, à vous l'après-midi`,
+      texte: serre
+        ? `Honnêtement, on ne s'attendait pas à un match aussi serré. ${k.equipe_en_tete} et ${k.equipe_suivante} ne sont séparées que par ${pl(k.ecart_points, "point")}.\n\nLa prochaine activité enregistrée peut tout faire basculer. La vôtre, par exemple ? 🔥`
+        : `${k.equipe_en_tete} a pris de l'avance, c'est vrai. Mais ${k.equipe_suivante} a encore toutes ses cartes : ${n(k.ecart_points)} points, c'est quelques séances bien placées.\n\nOn a hâte de voir la réponse.` }; },
   ],
   remontada: [
-    (c) => { const k = c("classement"); if (!k) return null; return { titre: "Opération remontada",
-      texte: `🔥 ${k.equipe_suivante}, c'est le moment !\n\n${n(k.ecart_points)} points à aller chercher pour détrôner ${k.equipe_en_tete}. Ça paraît beaucoup ? Les plus belles remontadas commencent toujours comme ça.\n\nUne sortie à midi, un défi relevé, un quiz : chaque point vous rapproche. On y croit ! 💪` }; },
-    (c) => { const k = c("classement"); if (!k) return null; return { titre: `${k.equipe_suivante} n'a pas dit son dernier mot`,
-      texte: `🚀 ${n(k.points_suivante)} points pour ${k.equipe_suivante}, ${n(k.points_en_tete)} pour ${k.equipe_en_tete}.\n\nRien n'est joué tant que le challenge n'est pas fini ! Qui lance la riposte cet après-midi ? 👊` }; },
+    (c) => { const k = c("classement"); if (!k) return null; return { titre: `${k.equipe_suivante}, on croit en vous`,
+      texte: `Message perso pour ${k.equipe_suivante} : ${n(k.ecart_points)} points à reprendre, on sait. Mais les plus belles histoires de challenge commencent souvent comme ça.\n\nUne marche à midi, le défi du jour, le quiz en 30 secondes : chaque point rapproche. On compte les vôtres ce soir 💪` }; },
+    (c, f) => { const k = c("classement"); if (!k) return null; const r = f.dureeJours - f.numeroJour; return { titre: "Le plan pour revenir",
+      texte: `${k.equipe_suivante}, voici ce qu'on ferait à votre place :\n\n1. Une marche de 15 minutes à la pause\n2. Le défi du jour, pour les points bonus\n3. Le quiz, parce que c'est gratuit\n\n${r > 0 ? `Il reste ${pl(r, "jour")}.` : "C'est le dernier jour."} ${n(k.ecart_points)} points, à plusieurs, ça se divise vite.` }; },
   ],
   meilleur_marcheur: [
-    (c) => { const k = c("meilleur_marcheur"); if (!k) return null; return { titre: `${k.qui} survole la marche`,
-      texte: `👟 ${k.qui} (${k.equipe}) est intouchable : ${n(k.pas)} pas depuis le début du challenge, soit environ ${n(k.km_environ)} km !${k.second ? `\n\nDerrière, ${k.second} s'accroche avec ${n(k.pas_second)} pas${k.troisieme ? ` et ${k.troisieme} complète le podium (${n(k.pas_troisieme)} pas)` : ""}.` : ""}\n\nQui va faire trembler le leader ? Un tour à la pause, ça compte aussi ! 🚶` }; },
-    (c) => { const k = c("meilleur_marcheur"); if (!k || !k.second) return null; return { titre: `Duel de pas : ${k.qui} vs ${k.second}`,
-      texte: `🥇 ${k.qui} : ${n(k.pas)} pas\n🥈 ${k.second} : ${n(k.pas_second)} pas${k.troisieme ? `\n🥉 ${k.troisieme} : ${n(k.pas_troisieme)} pas` : ""}\n\n${n(k.ecart_pas)} pas d'écart en tête, soit à peine une belle balade. ${k.second}, c'est jouable ! Les escaliers plutôt que l'ascenseur, ça commence maintenant 😉` }; },
-    (c) => { const k = c("meilleur_marcheur"); if (!k) return null; return { titre: `${n(k.km_environ)} km à pied pour ${k.qui}`,
-      texte: `🗺️ Environ ${n(k.km_environ)} km parcourus à pied depuis le lancement : chapeau ${k.qui} ! ${n(k.pas)} pas au compteur, une sacrée contribution pour ${k.equipe}.\n\nEt vous, combien aujourd'hui ? 👀` }; },
+    (c) => { const k = c("meilleur_marcheur"); if (!k) return null; return { titre: `${k.qui} ne s'arrête plus de marcher`,
+      texte: `On ne sait pas où ${k.qui} trouve le temps, mais le compteur affiche ${n(k.pas)} pas depuis le début. Environ ${n(k.km_environ)} km, rien que ça. 👟${k.second ? `\n\n${k.second} n'est pas loin derrière (${n(k.pas_second)} pas). Quelqu'un pour leur tenir compagnie à la pause ?` : ""}` }; },
+    (c) => { const k = c("meilleur_marcheur"); if (!k || !k.second) return null; return { titre: `${k.qui} et ${k.second}, le duel des pas`,
+      texte: `${k.qui} : ${n(k.pas)} pas.\n${k.second} : ${n(k.pas_second)} pas.\n\n${n(k.ecart_pas)} pas d'écart, c'est à peu près un aller-retour à la boulangerie. ${k.second}, on dit ça, on ne dit rien 😉` }; },
+    (c) => { const k = c("meilleur_marcheur"); if (!k) return null; return { titre: `${n(k.km_environ)} km, et ça continue`,
+      texte: `Petit calcul du jour : avec ${n(k.pas)} pas, ${k.qui} a parcouru environ ${n(k.km_environ)} km depuis le lancement. Pour ${k.equipe}, c'est une sacrée locomotive.\n\nEt vous, vous en êtes où sur votre podomètre ?` }; },
   ],
   star_du_jour: [
-    (c) => { const k = c("top_du_jour"); if (!k) return null; return { titre: `${k.qui}, star du jour`,
-      texte: `⚡ Personne n'a marqué plus de points que ${k.qui} aujourd'hui : ${n(k.points)} pts en ${pl(k.activites, "activité")} pour ${k.equipe} !${k.second ? `\n\nMais ${k.second} est juste derrière avec ${n(k.points_second)} pts… seulement ${pl(k.ecart_points, "point")} d'écart. La couronne du jour peut encore changer de tête cet après-midi 👑` : ""}` }; },
-    (c) => { const k = c("top_du_jour"); if (!k || !k.second) return null; return { titre: `Duel au sommet : ${k.qui} vs ${k.second}`,
-      texte: `🔥 Duel au sommet aujourd'hui !\n\n${k.qui} : ${n(k.points)} pts\n${k.second} : ${n(k.points_second)} pts\n\n${pl(k.ecart_points, "point")} d'écart, autant dire rien. Une séance de plus et le classement du jour bascule. Paris ouverts 👀` }; },
+    (c) => { const k = c("top_du_jour"); if (!k) return null; return { titre: `Bravo ${k.qui}`,
+      texte: `Si on devait remettre une médaille ce midi, elle irait à ${k.qui} : ${n(k.points)} points depuis ce matin, en ${pl(k.activites, "activité")}. ${k.equipe} peut dire merci.${k.second ? `\n\nMais attention, ${k.second} est à ${pl(k.ecart_points, "point")}. La journée n'est pas finie ⚡` : ""}` }; },
+    (c) => { const k = c("top_du_jour"); if (!k || !k.second) return null; return { titre: `${k.qui} ou ${k.second} ?`,
+      texte: `Le match du jour se joue entre ${k.qui} (${n(k.points)} pts) et ${k.second} (${n(k.points_second)} pts).\n\n${pl(k.ecart_points, "point")} d'écart. Une séance ce soir et tout peut changer. On prend les paris dans les commentaires ? 👇` }; },
+    (c) => { const k = c("top_du_jour"); if (!k) return null; return { titre: `La journée de ${k.qui}`,
+      texte: `Il y a des jours avec, et des jours avec. Aujourd'hui, ${k.qui} est clairement dans un jour avec : ${n(k.points)} points, personne n'a fait mieux.\n\nQui vient lui disputer la place cet après-midi ?` }; },
   ],
   maillot_jaune: [
-    (c) => { const k = c("leader_individuel"); if (!k) return null; return { titre: `${k.qui} porte le maillot jaune`,
-      texte: `👑 Au général, ${k.qui} (${k.equipe}) mène la danse avec ${n(k.points)} points !${k.second ? `\n\n🥈 ${k.second} : ${n(k.points_second)} pts${k.troisieme ? `\n🥉 ${k.troisieme} : ${n(k.points_troisieme)} pts` : ""}\n\n${n(k.ecart_points)} points d'avance… qui va oser attaquer le maillot jaune ?` : ""} 🚴` }; },
-    (c) => { const k = c("leader_individuel"); if (!k || !k.second) return null; return { titre: `${k.second} à l'attaque`,
-      texte: `🏁 ${k.second} est 2e au classement individuel avec ${n(k.points_second)} points. Devant : ${k.qui} et ses ${n(k.points)} points.\n\nL'écart ? ${n(k.ecart_points)} points. De quoi rendre l'après-midi très intéressant… 😏` }; },
+    (c) => { const k = c("leader_individuel"); if (!k) return null; return { titre: `${k.qui} garde le maillot jaune`,
+      texte: `Au classement général, ${k.qui} (${k.equipe}) est toujours devant avec ${n(k.points)} points.${k.second ? ` Derrière, ${k.second} reste au contact avec ${n(k.points_second)} points.` : ""}\n\nUn maillot jaune, ça se défend tous les jours. Qui tente sa chance ? 🚴` }; },
+    (c) => { const k = c("leader_individuel"); if (!k || !k.second) return null; return { titre: "Le podium bouge encore",
+      texte: `🥇 ${k.qui}, ${n(k.points)} pts\n🥈 ${k.second}, ${n(k.points_second)} pts${k.troisieme ? `\n🥉 ${k.troisieme}, ${n(k.points_troisieme)} pts` : ""}\n\nHier ce n'était pas tout à fait le même, demain non plus sans doute. C'est ça qui est bien.` }; },
   ],
   sport_original: [
-    (c) => { const k = c("sport_original"); if (!k) return null; const sp = sportFr(k.sports_uniques); return { titre: "Du jamais vu dans le challenge !",
-      texte: `🤸 Nouveauté du jour : ${liste(sp)} ${sp.length > 1 ? "débarquent" : "débarque"} dans le challenge !\n\nMention spéciale à ${k.exemple_qui} (${k.exemple_equipe}) et ses ${n(k.exemple_duree_min)} minutes de ${sportFr(k.exemple_sport)[0]}. Qui va surprendre tout le monde cet après-midi ? 👀` }; },
+    (c) => { const k = c("sport_original"); if (!k) return null; const sp = sportFr(k.sports_uniques); return { titre: "Celle-là, on ne l'avait pas vue venir",
+      texte: `Nouveau sport dans le challenge : ${liste(sp)}. Et c'est ${k.exemple_qui} qui ouvre le bal avec ${n(k.exemple_duree_min)} minutes de ${sportFr(k.exemple_sport)[0]}. 🤸\n\nComme quoi, il n'y a pas que la course à pied dans la vie. Vous avez un sport un peu à part, vous aussi ?` }; },
     (c) => { const k = c("sport_original"); if (!k) return null; return { titre: `${k.exemple_qui} innove`,
-      texte: `🏀 ${n(k.exemple_duree_min)} minutes de ${sportFr(k.exemple_sport)[0]} : c'est l'idée originale de ${k.exemple_qui} aujourd'hui !\n\nPreuve que tout mouvement compte. Vous pratiquez un sport un peu à part ? C'est le moment de l'enregistrer 🙌` }; },
+      texte: `On adore ce genre de surprise : ${k.exemple_qui} (${k.exemple_equipe}) a enregistré ${n(k.exemple_duree_min)} minutes de ${sportFr(k.exemple_sport)[0]} aujourd'hui.\n\nRappel utile : tout mouvement compte. Même celui que personne n'attendait.` }; },
   ],
   point_mi_journee: [
-    (c) => { const k = c("activites_du_jour"); if (!k) return null; const plus = Number(k.nb_activites) > Number(k.nb_activites_veille); return { titre: "Point de mi-journée",
-      texte: `⏱️ Déjà ${pl(k.nb_activites, "activité")} aujourd'hui, dans ${pl(k.nb_sports, "sport")} différent${s(k.nb_sports)} ! ${plus ? `C'est déjà plus que toute la journée d'hier (${n(k.nb_activites_veille)}) 🔥` : `Hier on en était à ${n(k.nb_activites_veille)} : on peut faire mieux !`}\n\nPlus grosse séance : ${k.plus_longue_qui}, ${n(k.plus_longue_duree_min)} min de ${sportFr(k.plus_longue_activite)[0]}. Qui prend le relais cet après-midi ? 💪` }; },
-    (c) => { const k = c("activites_du_jour"); if (!k) return null; return { titre: "Ça bouge fort aujourd'hui",
-      texte: `🔥 ${pl(k.nb_activites, "activité")} depuis ce matin : ${liste(sportFr(k.sports))}.\n\nEt ${k.plus_longue_qui} a mis la barre haut avec ${n(k.plus_longue_duree_min)} minutes de ${sportFr(k.plus_longue_activite)[0]}. Qui fait mieux ? 🚀` }; },
+    (c) => { const k = c("activites_du_jour"); if (!k) return null; const plus = Number(k.nb_activites) > Number(k.nb_activites_veille); return { titre: plus ? "Déjà mieux qu'hier" : "Le point de midi",
+      texte: `Il n'est même pas l'heure du goûter et vous avez déjà enregistré ${pl(k.nb_activites, "activité")} aujourd'hui${plus ? `, plus que toute la journée d'hier (${n(k.nb_activites_veille)}).` : "."}\n\nMention à ${k.plus_longue_qui} pour la plus longue séance : ${n(k.plus_longue_duree_min)} minutes de ${sportFr(k.plus_longue_activite)[0]}. ⏱️` }; },
+    (c, f) => { const k = c("activites_du_jour"); if (!k) return null; return { titre: "Ça bouge par ici",
+      texte: `${moment(f)} Depuis ce matin : ${liste(sportFr(k.sports))}. ${pl(k.nb_sports, "sport")} différent${s(k.nb_sports)}, ${pl(k.nb_activites, "activité")}.\n\nOn aime cette variété. La suite, c'est cet après-midi.` }; },
   ],
   equipe_du_jour: [
-    (c) => { const k = c("equipe_du_jour"); if (!k) return null; return { titre: `${k.equipe}, équipe du jour`,
-      texte: `⭐ ${k.equipe} est en feu : ${pl(k.activites, "activité")} et environ ${n(k.points_estimes)} points gagnés aujourd'hui !${k.star ? ` Avec ${k.star} en locomotive (${n(k.star_points)} pts).` : ""}\n\nLes autres équipes, la journée n'est pas finie : à vous de leur voler la vedette 💪` }; },
-    (c) => { const k = c("equipe_du_jour"); if (!k) return null; return { titre: `Qui arrêtera ${k.equipe} ?`,
-      texte: `🚂 ${n(k.points_estimes)} points en une journée pour ${k.equipe}${k.star ? `, dont ${n(k.star_points)} signés ${k.star}` : ""}.\n\nLa question est simple : qui va répondre cet après-midi ? 👊` }; },
+    (c) => { const k = c("equipe_du_jour"); if (!k) return null; return { titre: `Grosse journée pour ${k.equipe}`,
+      texte: `${k.equipe} a mis le turbo aujourd'hui : ${pl(k.activites, "activité")} et environ ${n(k.points_estimes)} points.${k.star ? ` ${k.star} y est pour beaucoup (${n(k.star_points)} pts).` : ""}\n\nLes autres équipes, il vous reste l'après-midi pour répondre. ⭐` }; },
+    (c) => { const k = c("equipe_du_jour"); if (!k) return null; return { titre: `${k.equipe}, rien à dire`,
+      texte: `Si vous croisez quelqu'un de ${k.equipe} à la machine à café, félicitez-le : ${n(k.points_estimes)} points pour l'équipe aujourd'hui${k.star ? `, dont ${n(k.star_points)} signés ${k.star}` : ""}.\n\nEt profitez-en pour lui demander son secret.` }; },
   ],
   defi_du_jour: [
-    (c) => { const k = c("defi_du_jour"); if (!k) return null; return { titre: `Défi du jour : ${k.defi}`,
-      texte: `🎯 « ${k.defi} » : ${pl(k.points, "point")} à prendre pour votre équipe !\n\n${Number(k.declarations_recues) ? `${pl(k.declarations_recues, "personne")} l'${Number(k.declarations_recues) > 1 ? "ont" : "a"} déjà relevé.` : "Personne ne l'a encore relevé : la place de premier est libre !"} Ouvrez l'appli et lancez-vous 🚀` }; },
-    (c) => { const k = c("defi_du_jour"); if (!k) return null; return { titre: "Des points faciles à prendre",
-      texte: `💡 Petit rappel : le défi « ${k.defi} » rapporte ${pl(k.points, "point")}. Ce genre de bonus fait souvent la différence au classement final !\n\nQui le relève pour son équipe aujourd'hui ? 🙋` }; },
+    (c) => { const k = c("defi_du_jour"); if (!k) return null; const d = Number(k.declarations_recues); return { titre: `Défi : ${k.defi}`,
+      texte: `Le défi du moment s'appelle « ${k.defi} » et rapporte ${pl(k.points, "point")} à votre équipe.\n\n${d ? `${pl(d, "personne")} l'${d > 1 ? "ont" : "a"} déjà relevé. Il reste de la place.` : "Pour l'instant, personne ne l'a relevé. Ce qui veut dire que la première personne aura toute notre admiration."} 🎯` }; },
+    (c) => { const k = c("defi_du_jour"); if (!k) return null; return { titre: "Des points qui dorment",
+      texte: `Petit rappel entre deux réunions : le défi « ${k.defi} » vaut ${pl(k.points, "point")}. Au classement final, ce genre de bonus fait souvent la différence.\n\nÇa prend quelques minutes. On dit ça, on dit rien.` }; },
   ],
   quiz: [
-    (c) => { const k = c("quiz"); if (!k) return null; return { titre: "Le quiz du jour vous attend",
-      texte: `🧠 ${pl(k.repondants_du_jour, "participant")} ${Number(k.repondants_du_jour) > 1 ? "ont" : "a"} déjà répondu au quiz du jour, sur ${n(k.participants)} inscrits.\n\n${pl(k.questions, "question")}, quelques secondes, des points pour votre équipe. Il serait dommage de les laisser filer 😉` }; },
-    (c) => { const k = c("quiz"); if (!k) return null; return { titre: "Quiz : à vous de briller",
-      texte: `✅ ${pl(k.questions, "question")} au programme du quiz aujourd'hui.\n\nPas besoin de transpirer pour marquer des points : un café, trois réponses, et votre équipe vous remercie ☕` }; },
+    (c) => { const k = c("quiz"); if (!k) return null; const r = Number(k.repondants_du_jour); return { titre: "Le quiz vous attend",
+      texte: `${r ? `${pl(r, "personne")} sur ${n(k.participants)} ${r > 1 ? "ont" : "a"} déjà répondu au quiz du jour.` : "Personne n'a encore répondu au quiz du jour."} ${pl(k.questions, "question")}, le temps d'un café, et des points pour l'équipe.\n\nC'est probablement le sport le plus facile du challenge. 🧠` }; },
+    (c) => { const k = c("quiz"); if (!k) return null; return { titre: "Pas besoin de transpirer",
+      texte: `Pour celles et ceux qui ont une journée trop chargée pour bouger : le quiz compte aussi. ${pl(k.questions, "question")}, trente secondes, et votre équipe vous remercie.\n\nAucune excuse, donc ☕` }; },
   ],
   relance_douce: [
-    (c) => { const k = c("equipe_silencieuse") ?? c("membres_a_zero"); if (!k) return null; const z = c("membres_a_zero"); return { titre: `${k.equipe}, on compte sur vous !`,
-      texte: `💪 ${k.equipe}, votre équipe a encore de belles cartes à jouer aujourd'hui !\n\n${z ? `${pl(z.membres_a_zero, "coéquipier")} n'${Number(z.membres_a_zero) > 1 ? "ont" : "a"} pas encore marqué son premier point : ` : ""}une marche de 15 minutes, une séance, un quiz… tout compte. Le premier pas est le plus important 🙌` }; },
+    (c) => { const k = c("equipe_silencieuse") ?? c("membres_a_zero"); if (!k) return null; const z = c("membres_a_zero"); return { titre: `${k.equipe}, on vous attend`,
+      texte: `Pas de panique ${k.equipe}, la journée est encore longue.${z ? ` ${pl(z.membres_a_zero, "coéquipier")} n'${Number(z.membres_a_zero) > 1 ? "ont" : "a"} pas encore marqué de point, et c'est souvent juste une question de premier pas.` : ""}\n\nUne marche de 15 minutes, et c'est lancé. Promis, la suite vient toute seule 🙌` }; },
+    (c) => { const k = c("equipe_silencieuse") ?? c("membres_a_zero"); if (!k) return null; return { titre: "Tout compte, vraiment tout",
+      texte: `Petit rappel bienveillant : dans ce challenge, la marche compte, le yoga compte, le vélo pour aller au bureau compte. Même monter les escaliers avec ses courses, ça compte.\n\n${k.equipe}, une activité chacun aujourd'hui et le classement n'aura plus la même tête.` }; },
   ],
   palier_proche: [
-    (c) => { const k = c("palier_proche"); if (!k) return null; return { titre: `${k.qui} aux portes du palier ${k.palier}`,
-      texte: `🚀 Suspense : ${k.qui} (${k.equipe}) n'est plus qu'à ${pl(k.points_manquants, "point")} du palier ${k.palier} !\n\nLe palier tombera-t-il avant ce soir ? Réponse dans quelques heures… 👀` }; },
+    (c) => { const k = c("palier_proche"); if (!k) return null; return { titre: `${k.qui}, si près du palier`,
+      texte: `Suspense : ${k.qui} n'est plus qu'à ${pl(k.points_manquants, "point")} du palier ${k.palier}.\n\nUne séance et c'est fait. On l'encourage en commentaire ? 👇` }; },
+    (c) => { const k = c("palier_proche"); if (!k) return null; return { titre: "Palier en vue",
+      texte: `On garde un œil sur ${k.qui} (${k.equipe}) : ${pl(k.points_manquants, "point")} et le palier ${k.palier} tombe. Pari : avant ce soir. 🚀` }; },
   ],
   cause: [
-    (c) => { const k = c("compte_a_rebours"); if (!k) return null; return { titre: `Plus que ${pl(k.jours_restants, "jour")} pour ${k.association}`,
-      texte: `❤️ Jour ${n(k.jour)} : il reste ${pl(k.jours_restants, "jour")} de challenge au profit de l'association ${k.association}.\n\nChaque participant peut débloquer jusqu'à ${n(k.don_max_par_participant_eur)} € de don. On ne lâche rien, pour la bonne cause 💙` }; },
+    (c) => { const k = c("compte_a_rebours"); if (!k) return null; return { titre: `On bouge pour ${k.association}`,
+      texte: `On l'oublie parfois dans la compétition, mais ce challenge sert aussi ${k.association}. Chaque participant peut débloquer jusqu'à ${n(k.don_max_par_participant_eur)} € de don.\n\nIl reste ${pl(k.jours_restants, "jour")}. Votre séance du jour a un vrai impact 💙` }; },
+    (c) => { const k = c("compte_a_rebours"); if (!k) return null; return { titre: `J-${n(k.jours_restants)} pour ${k.association}`,
+      texte: `${pl(k.jours_restants, "jour")} pour aller chercher jusqu'à ${n(k.don_max_par_participant_eur)} € par personne au profit de ${k.association}.\n\nCe n'est plus seulement pour le classement. ❤️` }; },
   ],
   astuce_strava: [
-    (c) => { const k = c("strava"); if (!k) return null; return { titre: "Astuce : connectez Strava",
-      texte: `📲 ${n(k.pourcentage)} % des activités du challenge arrivent déjà toutes seules via Strava.\n\nConnectez votre compte dans l'appli : vos séances remontent automatiquement, plus aucun point oublié ✅` }; },
+    (c) => { const k = c("strava"); if (!k) return null; return { titre: "L'astuce qui évite d'oublier des points",
+      texte: `${n(k.pourcentage)} % des activités du challenge arrivent toutes seules via Strava. Les autres, il faut penser à les saisir… et on oublie vite.\n\nConnectez votre montre ou Strava dans l'appli : vous bougez, les points tombent. 📲` }; },
   ],
   bilan_mi_parcours: [
-    (c, f) => { const k = c("cumul_challenge"); const r = c("compte_a_rebours"); const m = c("meilleur_marcheur"); const l = c("leader_individuel"); if (!k) return null; return { titre: "Bilan à mi-parcours 🏁",
-      texte: `🏁 On est à la moitié du challenge ! Après ${pl(f.numeroJour, "jour")} sur ${f.dureeJours}, le classement : ${k.classement}.\n\n📈 Ensemble, vous avez enregistré ${pl(k.activites_total, "activité")} dans ${pl(k.sports_differents, "sport")} différent${s(k.sports_differents)} : ${n(k.minutes_total)} minutes d'effort, ${n(k.pas_total)} pas, environ ${n(k.km_marche_environ)} km de marche. ${n(k.participants_actifs)} participants sur ${n(k.participants)} ont déjà bougé.${l ? `\n\n👑 Au général, ${l.qui} mène avec ${n(l.points)} points.` : ""}${m ? ` 👟 Côté marche, ${m.qui} est devant avec ${n(m.pas)} pas.` : ""}\n\n${r ? `Il reste ${pl(r.jours_restants, "jour")} pour ${r.association}. ` : ""}La seconde moitié commence maintenant : tout reste possible, donnez tout ! 💪` }; },
+    (c, f) => { const k = c("cumul_challenge"); const r = c("compte_a_rebours"); const l = c("leader_individuel"); if (!k) return null; return { titre: "On fait le point à mi-parcours",
+      texte: `On est à la moitié du challenge, et franchement, bravo. En ${pl(f.numeroJour, "jour")}, vous avez enregistré ${pl(k.activites_total, "activité")} dans ${pl(k.sports_differents, "sport")} différent${s(k.sports_differents)} : ${n(Math.round(Number(k.minutes_total) / 60))} heures d'effort et environ ${n(k.km_marche_environ)} km à pied.\n\n${n(k.participants_actifs)} personnes sur ${n(k.participants)} se sont déjà lancées. Au classement : ${k.classement}.${l ? ` En individuel, ${l.qui} mène avec ${n(l.points)} points.` : ""}\n\n${r?.association ? `Il reste ${pl(r.jours_restants, "jour")} pour ${r.association}. ` : ""}La seconde moitié commence maintenant, et tout reste possible. 🏁` }; },
   ],
 };
-
-
-// Versions supplémentaires, pour varier encore les accroches d'un jour à l'autre.
-const EN_PLUS: Record<string, Modele[]> = {
-  classement_equipes: [
-    (c) => { const k = c("classement"); if (!k) return null; return { titre: "Le match des équipes en direct",
-      texte: `🎙️ Et voici le score à la mi-temps :\n\n${k.equipe_en_tete} ${n(k.points_en_tete)} – ${n(k.points_suivante)} ${k.equipe_suivante}\n\n${Number(k.ecart_points) > Number(k.points_suivante) ? `Gros avantage pour ${k.equipe_en_tete}… mais un challenge, ça se gagne jusqu'au dernier jour.` : `Le match est serré : tout peut encore se jouer cet après-midi !`} Qui marque le prochain point ? ⚽` }; },
-  ],
-  remontada: [
-    (c) => { const k = c("classement"); if (!k) return null; return { titre: "Le plan pour revenir",
-      texte: `📋 ${k.equipe_suivante}, voici le plan pour rattraper ${k.equipe_en_tete} :\n\n1️⃣ Une marche à la pause\n2️⃣ Le défi du jour\n3️⃣ Le quiz (des points en 30 secondes)\n\n${n(k.ecart_points)} points à reprendre : chaque membre compte. Qui ouvre le bal ? 💃` }; },
-  ],
-  star_du_jour: [
-    (c) => { const k = c("top_du_jour"); if (!k) return null; return { titre: `Applaudissements pour ${k.qui} 👏`,
-      texte: `🌟 ${n(k.points)} points aujourd'hui pour ${k.qui} : personne ne fait mieux depuis ce matin !\n\n${k.equipe} peut dire merci. Et vous, qui va venir chatouiller ce score cet après-midi ? 😏` }; },
-  ],
-  maillot_jaune: [
-    (c) => { const k = c("leader_individuel"); if (!k) return null; return { titre: "Le podium individuel",
-      texte: `🏅 Le podium au général :\n\n🥇 ${k.qui} : ${n(k.points)} pts${k.second ? `\n🥈 ${k.second} : ${n(k.points_second)} pts` : ""}${k.troisieme ? `\n🥉 ${k.troisieme} : ${n(k.points_troisieme)} pts` : ""}\n\nLe podium bouge chaque jour. Qui va s'inviter dans le top 3 ? 🚀` }; },
-  ],
-  equipe_du_jour: [
-    (c) => { const k = c("equipe_du_jour"); if (!k) return null; return { titre: `Mention très bien pour ${k.equipe}`,
-      texte: `📈 Bulletin du jour : ${k.equipe}, ${pl(k.activites, "activité")} et ${n(k.points_estimes)} points. Mention très bien !${k.star ? `\n\nFélicitations du jury à ${k.star} (${n(k.star_points)} pts).` : ""}\n\nLes autres équipes, il reste l'après-midi pour rattraper la copie ✍️` }; },
-  ],
-  defi_du_jour: [
-    (c) => { const k = c("defi_du_jour"); if (!k) return null; return { titre: "Défi lancé ⏳",
-      texte: `🎯 Challenge dans le challenge : « ${k.defi} ».\n\nÀ la clé : ${pl(k.points, "point")} pour votre équipe. Simple, rapide, efficace. Qui relève le défi avant ce soir ? 🙋‍♀️🙋‍♂️` }; },
-  ],
-  quiz: [
-    (c) => { const k = c("quiz"); if (!k) return null; const reste = Number(k.participants) - Number(k.repondants_du_jour); return { titre: `${pl(reste, "participant")} n'${reste > 1 ? "ont" : "a"} pas encore joué`,
-      texte: `🧠 Le quiz du jour attend encore ${pl(reste, "participant")} !\n\nC'est le moyen le plus rapide de marquer des points : pas de sueur, juste un peu de culture. À vous de jouer 🎓` }; },
-  ],
-  relance_douce: [
-    (c) => { const k = c("equipe_silencieuse") ?? c("membres_a_zero"); if (!k) return null; return { titre: "Le premier pas compte double",
-      texte: `👟 Petit rappel bienveillant : dans le challenge, toutes les activités comptent. Marche, vélo, yoga, ménage sportif… 😄\n\n${k.equipe}, une activité de chacun aujourd'hui et le classement n'aura plus la même tête. On y va ?` }; },
-  ],
-  palier_proche: [
-    (c) => { const k = c("palier_proche"); if (!k) return null; return { titre: "Alerte palier 🚨",
-      texte: `🎯 ${k.qui} est à ${pl(k.points_manquants, "point")} du palier ${k.palier}.\n\nUne séance et c'est fait. On l'encourage dans les commentaires ? 👇` }; },
-  ],
-  cause: [
-    (c) => { const k = c("compte_a_rebours"); if (!k) return null; return { titre: "On bouge pour une bonne cause",
-      texte: `💙 Rappel important : chaque activité de ce challenge soutient ${k.association}.\n\nJusqu'à ${n(k.don_max_par_participant_eur)} € par participant, et ${pl(k.jours_restants, "jour")} pour aller les chercher. Votre séance du jour a un vrai impact 🙌` }; },
-  ],
-  astuce_strava: [
-    (c) => { const k = c("strava"); if (!k) return null; return { titre: "Zéro activité oubliée",
-      texte: `💡 Astuce du jour : connectez Strava (ou votre montre) à l'appli biped.\n\nDéjà ${n(k.pourcentage)} % des activités arrivent toutes seules comme ça. Vous bougez, les points tombent, sans rien saisir ✨` }; },
-  ],
-  point_mi_journee: [
-    (c) => { const k = c("activites_du_jour"); if (!k) return null; return { titre: "Le chrono tourne ⏱️",
-      texte: `☀️ Il est l'heure du point de mi-journée !\n\n${pl(k.nb_activites, "activité")}, ${pl(k.nb_sports, "sport")}, et une plus longue séance signée ${k.plus_longue_qui} (${n(k.plus_longue_duree_min)} min). L'après-midi s'annonce sportive : qui ajoute la prochaine ligne au compteur ?` }; },
-  ],
-};
-for (const [id, ms] of Object.entries(EN_PLUS)) MODELES[id] = [...(MODELES[id] ?? []), ...ms];
 
 export function redigerSansIA(f: FaitsDuJour, idee: Idee, dejaPublies: string[], aRemplacer?: string): Texte {
   const par = (id: string) => (f.faits.find((x: Fait) => x.id === id)?.chiffres as C | undefined) ?? null;

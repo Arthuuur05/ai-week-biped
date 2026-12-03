@@ -1,17 +1,20 @@
 "use client";
 // Visuel 1080×1350 (format fil d'actu) aux couleurs de biped, téléchargeable en PNG.
 // Plusieurs formats (gros chiffre, duel, podium) et thèmes ; « Autre style » les fait tourner.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Visuel as V } from "@/lib/visuels";
 
-const ACCENTS = { vert: "#4ade80", violet: "#a89cf7", jaune: "#fbbf24", rose: "#f472b6" };
+const ACCENTS = { vert: "#4ade80", violet: "#a89cf7", jaune: "#fbbf24", rose: "#f472b6", bleu: "#60a5fa" };
+const ACCENTS_CLAIR: Record<string, string> = { vert: "#16823a", violet: "#6650d8", jaune: "#b45309", rose: "#be185d", bleu: "#1d4ed8" };
 const POLICE = "'Helvetica Neue', Helvetica, Arial, sans-serif";
 
-type Theme = { id: string; fond: string; halo: string; halo2Opacite: number; texte: string; doux: string; carte: string; accent?: string };
+type Theme = { id: string; nom: string; fond: string; halo: string; halo2Opacite: number; texte: string; doux: string; carte: string; trait: string; sombre: boolean; accent?: string };
 const THEMES: Theme[] = [
-  { id: "nuit", fond: "#050816", halo: "#6650d8", halo2Opacite: 0.22, texte: "#ffffff", doux: "#cbd5e1", carte: "rgba(255,255,255,.06)" },
-  { id: "violet", fond: "#2a1385", halo: "#7c6af0", halo2Opacite: 0.12, texte: "#ffffff", doux: "#ddd6fe", carte: "rgba(255,255,255,.1)", accent: "#4ade80" },
-  { id: "energie", fond: "#04130b", halo: "#22a447", halo2Opacite: 0.3, texte: "#ffffff", doux: "#bbf7d0", carte: "rgba(255,255,255,.07)", accent: "#4ade80" },
+  { id: "nuit", nom: "Nuit", fond: "#050816", halo: "#6650d8", halo2Opacite: 0.22, texte: "#ffffff", doux: "#cbd5e1", carte: "rgba(255,255,255,.06)", trait: "rgba(255,255,255,.14)", sombre: true },
+  { id: "violet", nom: "Violet", fond: "#2a1385", halo: "#7c6af0", halo2Opacite: 0.12, texte: "#ffffff", doux: "#ddd6fe", carte: "rgba(255,255,255,.1)", trait: "rgba(255,255,255,.18)", sombre: true, accent: "#4ade80" },
+  { id: "energie", nom: "Énergie", fond: "#04130b", halo: "#22a447", halo2Opacite: 0.3, texte: "#ffffff", doux: "#bbf7d0", carte: "rgba(255,255,255,.07)", trait: "rgba(255,255,255,.14)", sombre: true, accent: "#4ade80" },
+  { id: "clair", nom: "Clair", fond: "#f4f2ff", halo: "#a89cf7", halo2Opacite: 0.35, texte: "#0b0e24", doux: "#475569", carte: "rgba(15,23,42,.06)", trait: "rgba(15,23,42,.14)", sombre: false, accent: "#6650d8" },
+  { id: "corail", nom: "Corail", fond: "#2b0a14", halo: "#f472b6", halo2Opacite: 0.2, texte: "#ffffff", doux: "#fbcfe8", carte: "rgba(255,255,255,.08)", trait: "rgba(255,255,255,.16)", sombre: true },
 ];
 
 function couper(t: string, max: number, nb: number): string[] {
@@ -43,17 +46,38 @@ const PICTO = [
 
 type Mode = "chiffre" | "duel" | "podium";
 
-export default function Visuel({ v, jour, challenge, nomFichier }: { v: V; jour: string; challenge: string; nomFichier: string }) {
+// Personnalisation gardée dans le navigateur, visuel par visuel.
+type Perso = { mode?: Mode; theme?: string; accent?: keyof typeof ACCENTS; surtitre?: string; titre?: string; chiffre?: string; unite?: string; slogan?: string; logo?: string };
+const lirePerso = (cle: string): Perso => { try { return JSON.parse(localStorage.getItem(`visuel-${cle}`) ?? "{}"); } catch { return {}; } };
+const ecrirePerso = (cle: string, p: Perso) => { try { localStorage.setItem(`visuel-${cle}`, JSON.stringify(p)); } catch {} };
+
+export default function Visuel({ v: base, jour, challenge, nomFichier }: { v: V; jour: string; challenge: string; nomFichier: string }) {
   const ref = useRef<SVGSVGElement>(null);
   const [occupe, setOccupe] = useState(false);
-  const styles = useMemo(() => {
-    const modes: Mode[] = [...(v.duel ? ["duel" as Mode] : []), ...(v.podium ? ["podium" as Mode] : []), "chiffre"];
-    return modes.flatMap((m) => THEMES.map((t) => ({ mode: m, theme: t })));
-  }, [v]);
-  const [i, setI] = useState(() => (hash(nomFichier) % THEMES.length));
-  const { mode, theme } = styles[i % styles.length];
-  const accent = theme.accent && v.accent === "violet" ? theme.accent : ACCENTS[v.accent];
+  const [ouvert, setOuvert] = useState(false);
+  const [perso, setPersoBrut] = useState<Perso>({});
+  useEffect(() => { setPersoBrut(lirePerso(nomFichier)); }, [nomFichier]);
+  const setPerso = (p: Perso) => { setPersoBrut(p); ecrirePerso(nomFichier, p); };
+  const maj = (champs: Perso) => setPerso({ ...perso, ...champs });
+
+  const v: V = { ...base, ...(perso.surtitre ? { surtitre: perso.surtitre } : {}), ...(perso.titre ? { titre: perso.titre } : {}), ...(perso.chiffre ? { chiffre: perso.chiffre } : {}), ...(perso.unite ? { unite: perso.unite } : {}), ...(perso.accent ? { accent: perso.accent } : {}) };
+  const modes: Mode[] = useMemo(() => [...(base.duel ? ["duel" as Mode] : []), ...(base.podium ? ["podium" as Mode] : []), "chiffre"], [base]);
+  const styles = useMemo(() => modes.flatMap((m) => THEMES.slice(0, 3).map((t) => ({ mode: m, theme: t }))), [modes]);
+  const [i, setI] = useState(() => (hash(nomFichier) % 3));
+  const auto = styles[i % styles.length];
+  const mode = perso.mode && modes.includes(perso.mode) ? perso.mode : auto.mode;
+  const theme = THEMES.find((t) => t.id === perso.theme) ?? auto.theme;
+  const accent = theme.sombre ? (theme.accent && v.accent === "violet" && !perso.accent ? theme.accent : ACCENTS[v.accent]) : ACCENTS_CLAIR[v.accent];
+  const slogan = perso.slogan ?? "Bougez, marquez, gagnez";
   const idg = `g${hash(nomFichier + i)}`;
+
+  function chargerLogo(fichier?: File) {
+    if (!fichier) return;
+    if (fichier.size > 600_000) return;
+    const r = new FileReader();
+    r.onload = () => maj({ logo: String(r.result) });
+    r.readAsDataURL(fichier);
+  }
 
   async function telecharger() {
     if (!ref.current) return;
@@ -101,11 +125,15 @@ export default function Visuel({ v, jour, challenge, nomFichier }: { v: V; jour:
         <rect width="1080" height="1350" fill={theme.fond} />
         <rect width="1080" height="1350" fill={`url(#${idg}h)`} />
         <rect width="1080" height="1350" fill={`url(#${idg}b)`} />
-        <g transform="translate(640 40) scale(17)" fill="#ffffff" opacity=".05">{PICTO.map((d, k) => <path key={k} d={d} />)}</g>
+        <g transform="translate(640 40) scale(17)" fill={theme.texte} opacity=".05">{PICTO.map((d, k) => <path key={k} d={d} />)}</g>
 
-        <g transform="translate(80 90) scale(1.9)" fill="#ffffff">{[...PICTO, ...LOGO].map((d, k) => <path key={k} d={d} />)}</g>
-        <rect x="700" y="86" width="300" height="64" rx="32" fill="none" stroke="rgba(255,255,255,.28)" strokeWidth="2" />
-        <text x="850" y="128" textAnchor="middle" fill="#ffffff" fontFamily={POLICE} fontSize="26" fontWeight="700" letterSpacing="2">{jour.toUpperCase()}</text>
+        <g transform="translate(80 90) scale(1.9)" fill={theme.texte}>{[...PICTO, ...LOGO].map((d, k) => <path key={k} d={d} />)}</g>
+        {perso.logo && <>
+          <text x="372" y="140" fill={theme.doux} fontFamily={POLICE} fontSize="40" fontWeight="300">×</text>
+          <image href={perso.logo} x="410" y="82" width="250" height="76" preserveAspectRatio="xMinYMid meet" />
+        </>}
+        <rect x="700" y="86" width="300" height="64" rx="32" fill="none" stroke={theme.trait} strokeWidth="2" />
+        <text x="850" y="128" textAnchor="middle" fill={theme.texte} fontFamily={POLICE} fontSize="26" fontWeight="700" letterSpacing="2">{jour.toUpperCase()}</text>
 
         <rect x="80" y="262" width="12" height="54" rx="6" fill={accent} />
         <text x="112" y="304" fill={accent} fontFamily={POLICE} fontSize="40" fontWeight="800" letterSpacing="5">{v.surtitre.toUpperCase()}</text>
@@ -118,14 +146,42 @@ export default function Visuel({ v, jour, challenge, nomFichier }: { v: V; jour:
         {mode === "duel" && v.duel && <ModeDuel d={v.duel} y0={360 + titre.length * tailleTitre} accent={accent} theme={theme} />}
         {mode === "podium" && v.podium && <ModePodium p={v.podium} unite={v.unite.split(" ")[0]} y0={360 + titre.length * tailleTitre} accent={accent} theme={theme} idg={idg} />}
 
-        <line x1="80" y1="1250" x2="1000" y2="1250" stroke="rgba(255,255,255,.14)" strokeWidth="2" />
+        <line x1="80" y1="1250" x2="1000" y2="1250" stroke={theme.trait} strokeWidth="2" />
         <text x="80" y="1296" fill={theme.doux} fontFamily={POLICE} fontSize="28" fontWeight="600">{couper(challenge, 40, 1)[0]}</text>
-        <text x="1000" y="1296" textAnchor="end" fill="#ffffff" fontFamily={POLICE} fontSize="28" fontWeight="800">Bougez, marquez, gagnez</text>
+        <text x="1000" y="1296" textAnchor="end" fill={theme.texte} fontFamily={POLICE} fontSize="28" fontWeight="800">{couper(slogan, 32, 1)[0] ?? ""}</text>
       </svg>
       <div className="visuel-actions">
         <button className="bouton secondaire" onClick={telecharger} disabled={occupe}>{occupe ? "Préparation…" : "⬇ Télécharger"}</button>
-        <button className="bouton fantome" onClick={() => setI((x) => x + 1)} title="Changer de format ou de couleurs">↻ Autre style</button>
+        <button className="bouton fantome" onClick={() => { setI((x) => x + 1); if (perso.mode || perso.theme) setPerso({ ...perso, mode: undefined, theme: undefined }); }} title="Changer de format ou de couleurs">↻ Autre style</button>
+        <button className={`bouton fantome ${ouvert ? "actif" : ""}`} onClick={() => setOuvert((o) => !o)} aria-expanded={ouvert}>🎨 Personnaliser</button>
       </div>
+      {ouvert && (
+        <div className="perso">
+          {modes.length > 1 && (
+            <div className="perso-ligne"><span>Format</span>
+              <div className="pastilles">{modes.map((m) => <button key={m} className={mode === m ? "actif" : ""} onClick={() => maj({ mode: m })}>{{ chiffre: "Gros chiffre", duel: "Duel", podium: "Podium" }[m]}</button>)}</div>
+            </div>
+          )}
+          <div className="perso-ligne"><span>Fond</span>
+            <div className="pastilles">{THEMES.map((t) => <button key={t.id} className={theme.id === t.id ? "actif" : ""} onClick={() => maj({ theme: t.id })}><i style={{ background: t.fond, borderColor: t.halo }} />{t.nom}</button>)}</div>
+          </div>
+          <div className="perso-ligne"><span>Couleur</span>
+            <div className="pastilles">{(Object.keys(ACCENTS) as (keyof typeof ACCENTS)[]).map((a) => <button key={a} className={v.accent === a ? "actif" : ""} onClick={() => maj({ accent: a })} aria-label={a}><i style={{ background: ACCENTS[a] }} />{a}</button>)}</div>
+          </div>
+          <div className="perso-champs">
+            <label>Surtitre<input value={perso.surtitre ?? base.surtitre} onChange={(e) => maj({ surtitre: e.target.value })} /></label>
+            <label>Titre<input value={perso.titre ?? base.titre} onChange={(e) => maj({ titre: e.target.value })} /></label>
+            <label>Grand chiffre<input value={perso.chiffre ?? base.chiffre} onChange={(e) => maj({ chiffre: e.target.value })} /></label>
+            <label>Légende<input value={perso.unite ?? base.unite} onChange={(e) => maj({ unite: e.target.value })} /></label>
+            <label>Phrase du bas<input value={slogan} maxLength={32} onChange={(e) => maj({ slogan: e.target.value })} /></label>
+            <label>Logo de l&apos;entreprise<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" onChange={(e) => chargerLogo(e.target.files?.[0])} /></label>
+          </div>
+          <div className="perso-bas">
+            {perso.logo && <button className="bouton fantome" onClick={() => maj({ logo: undefined })}>Retirer le logo</button>}
+            <button className="bouton fantome" onClick={() => setPerso({})}>Revenir au visuel d&apos;origine</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -143,11 +199,11 @@ function ModeChiffre({ v, y0, accent, theme }: { v: V; y0: number; accent: strin
         const y = yLignes + k * 92;
         return (
           <g key={k}>
-            <rect x="80" y={y} width="920" height="76" rx="22" fill={theme.carte} stroke="rgba(255,255,255,.1)" />
-            <circle cx="124" cy={y + 38} r="24" fill={k === 0 ? accent : "rgba(255,255,255,.14)"} />
-            <text x="124" y={y + 48} textAnchor="middle" fill={k === 0 ? "#050816" : "#ffffff"} fontFamily={POLICE} fontSize="28" fontWeight="900">{l.rang}</text>
-            <text x="168" y={y + 49} fill="#ffffff" fontFamily={POLICE} fontSize="32" fontWeight="700">{couper(l.nom, 34, 1)[0]}</text>
-            <text x="976" y={y + 49} textAnchor="end" fill="#ffffff" fontFamily={POLICE} fontSize="32" fontWeight="800">{l.valeur}</text>
+            <rect x="80" y={y} width="920" height="76" rx="22" fill={theme.carte} stroke={theme.trait} />
+            <circle cx="124" cy={y + 38} r="24" fill={k === 0 ? accent : theme.trait} />
+            <text x="124" y={y + 48} textAnchor="middle" fill={k === 0 ? "#050816" : theme.texte} fontFamily={POLICE} fontSize="28" fontWeight="900">{l.rang}</text>
+            <text x="168" y={y + 49} fill={theme.texte} fontFamily={POLICE} fontSize="32" fontWeight="700">{couper(l.nom, 34, 1)[0]}</text>
+            <text x="976" y={y + 49} textAnchor="end" fill={theme.texte} fontFamily={POLICE} fontSize="32" fontWeight="800">{l.valeur}</text>
           </g>
         );
       })}
@@ -165,8 +221,8 @@ function ModeDuel({ d, y0, accent, theme }: { d: NonNullable<V["duel"]>; y0: num
     return (
       <g>
         <text x={x} y={y + 40} textAnchor="middle" fill={theme.doux} fontFamily={POLICE} fontSize="40" fontWeight="800">{couper(c.nom, 14, 1)[0]}</text>
-        <text x={x} y={y + 150} textAnchor="middle" fill={gagnant ? accent : "#ffffff"} fontFamily={POLICE} fontSize={t.length > 6 ? 80 : t.length > 4 ? 96 : 110} fontWeight="900" letterSpacing="-3">{t}</text>
-        <rect x={x - 150} y={1190 - h} width="300" height={h} rx="26" fill={gagnant ? accent : theme.carte} stroke="rgba(255,255,255,.12)" />
+        <text x={x} y={y + 150} textAnchor="middle" fill={gagnant ? accent : theme.texte} fontFamily={POLICE} fontSize={t.length > 6 ? 80 : t.length > 4 ? 96 : 110} fontWeight="900" letterSpacing="-3">{t}</text>
+        <rect x={x - 150} y={1190 - h} width="300" height={h} rx="26" fill={gagnant ? accent : theme.carte} stroke={theme.trait} />
       </g>
     );
   };
@@ -176,7 +232,7 @@ function ModeDuel({ d, y0, accent, theme }: { d: NonNullable<V["duel"]>; y0: num
       {col(830, d.b, d.b.valeur > d.a.valeur)}
       <circle cx="540" cy={y + 108} r="58" fill={theme.fond} stroke={accent} strokeWidth="5" />
       <text x="540" y={y + 126} textAnchor="middle" fill={accent} fontFamily={POLICE} fontSize="46" fontWeight="900" fontStyle="italic">VS</text>
-      <text x="540" y={y + 232} textAnchor="middle" fill="#ffffff" fontFamily={POLICE} fontSize="30" fontWeight="800">{fr(Math.abs(d.a.valeur - d.b.valeur))} {d.unite} d&apos;écart</text>
+      <text x="540" y={y + 232} textAnchor="middle" fill={theme.texte} fontFamily={POLICE} fontSize="30" fontWeight="800">{fr(Math.abs(d.a.valeur - d.b.valeur))} {d.unite} d&apos;écart</text>
     </g>
   );
 }
@@ -199,8 +255,8 @@ function ModePodium({ p, unite, y0, accent, theme, idg }: { p: NonNullable<V["po
           <g key={m.r}>
             <text x={m.x} y={yb - 92} textAnchor="middle" fill={theme.texte} fontFamily={POLICE} fontSize={m.r === 1 ? 50 : 40} fontWeight="900">{couper(m.c!.nom, 12, 1)[0]}</text>
             <text x={m.x} y={yb - 40} textAnchor="middle" fill={m.r === 1 ? accent : theme.doux} fontFamily={POLICE} fontSize={m.r === 1 ? 40 : 32} fontWeight="800">{fr(m.c!.valeur)} {unite}</text>
-            <rect x={m.x - 140} y={yb} width="280" height={h} rx="20" fill={m.r === 1 ? `url(#${idg}p)` : theme.carte} stroke="rgba(255,255,255,.12)" />
-            <text x={m.x} y={yb + 110} textAnchor="middle" fill={m.r === 1 ? "#050816" : "#ffffff"} fontFamily={POLICE} fontSize="110" fontWeight="900">{m.r}</text>
+            <rect x={m.x - 140} y={yb} width="280" height={h} rx="20" fill={m.r === 1 ? `url(#${idg}p)` : theme.carte} stroke={theme.trait} />
+            <text x={m.x} y={yb + 110} textAnchor="middle" fill={m.r === 1 ? "#050816" : theme.texte} fontFamily={POLICE} fontSize="110" fontWeight="900">{m.r}</text>
           </g>
         );
       })}

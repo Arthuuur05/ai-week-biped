@@ -9,7 +9,7 @@ export type Visuel = {
   chiffre: string; // grand chiffre
   unite: string; // ce que mesure le chiffre
   lignes: { rang: string; nom: string; valeur: string }[]; // podium ou détails
-  accent: "vert" | "violet" | "jaune" | "rose";
+  accent: "vert" | "violet" | "jaune" | "rose" | "bleu";
   duel?: { a: { nom: string; valeur: number }; b: { nom: string; valeur: number }; unite: string }; // face-à-face
   podium?: { nom: string; valeur: number }[]; // 2 ou 3 marches
 };
