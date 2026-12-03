@@ -70,27 +70,44 @@ export async function envoyerSlack(titre: string, texte: string, contexte: strin
   if (!r.ok) throw new Error(`Slack a refusé l'envoi (${r.status})`);
 }
 
-// Alerte à l'équipe biped : de nouveaux posts attendent leur validation. Rien n'est publié ici.
+// Alerte à l'équipe biped : de nouveaux posts attendent leur validation. Chaque post a son bouton
+// « Publier » : le clic arrive sur /api/slack (signé par Slack) et passe le post en « Publié ».
+// Rien n'est publié sans ce clic humain.
 export async function annoncerPropositions(
-  posts: { titre: string; texte: string; raison: string }[],
+  posts: { id: string; titre: string; texte: string; raison: string }[],
   contexte: string,
   lien?: string,
 ) {
   const url = process.env.SLACK_WEBHOOK_URL;
   if (!url || !posts.length) return false;
-  const titre = posts.length > 1 ? `✦ ${posts.length} posts prêts à valider` : "✦ 1 post prêt à valider";
+  const titre = posts.length > 1 ? `✦ ${posts.length} posts prêts à publier` : "✦ 1 post prêt à publier";
   const blocks: unknown[] = [
     { type: "header", text: { type: "plain_text", text: titre, emoji: true } },
     { type: "context", elements: [{ type: "mrkdwn", text: `${contexte} · choisis par l'agent parmi toutes les idées du jour` }] },
   ];
   posts.forEach((p, i) => {
     blocks.push({ type: "divider" });
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: `*${i + 1}. ${p.titre}*\n_Pourquoi : ${p.raison}_\n\n${p.texte}`.slice(0, 2900) } });
+    blocks.push({ type: "section", block_id: `post-${p.id}`, text: { type: "mrkdwn", text: `*${i + 1}. ${p.titre}*\n_Pourquoi : ${p.raison}_\n\n${p.texte}`.slice(0, 2900) } });
+    blocks.push({
+      type: "actions",
+      block_id: `actions-${p.id}`,
+      elements: [
+        {
+          type: "button", action_id: "publier", value: p.id, style: "primary",
+          text: { type: "plain_text", text: "✅ Publier", emoji: true },
+          confirm: {
+            title: { type: "plain_text", text: "Publier ce post ?" },
+            text: { type: "mrkdwn", text: `« ${p.titre.slice(0, 120)} » sera marqué publié dans le Studio biped.` },
+            confirm: { type: "plain_text", text: "Publier" },
+            deny: { type: "plain_text", text: "Annuler" },
+          },
+        },
+        { type: "button", action_id: "refuser", value: p.id, text: { type: "plain_text", text: "Refuser", emoji: true } },
+        ...(lien ? [{ type: "button", action_id: "ouvrir", text: { type: "plain_text", text: "Modifier dans le Studio", emoji: true }, url: lien }] : []),
+      ],
+    });
   });
-  blocks.push({ type: "divider" });
-  if (lien)
-    blocks.push({ type: "actions", elements: [{ type: "button", style: "primary", text: { type: "plain_text", text: "Relire et valider", emoji: true }, url: lien }] });
-  blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: "🛡️ Rien n'est publié sans validation dans le Studio." }] });
+  blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: "🛡️ Rien n'est publié sans un clic sur « Publier »." }] });
   const r = await appeler("Slack", url, {
     method: "POST",
     headers: { "content-type": "application/json" },

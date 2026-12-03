@@ -14,7 +14,9 @@ Une seule page, le **studio de posts** :
 3. **Posts proposés tout seuls** : aucun bouton à cliquer. À chaque export, l'agent note toutes les idées
    réalisables (`lib/choix.ts` : duel serré, sport jamais vu, palier tout proche, bilan de mi-parcours…, moins de
    points pour une idée déjà utilisée la veille), garde les 2 meilleures sur des sujets différents, les rédige
-   (`lib/redaction.ts`) et prévient l'équipe sur Slack avec un bouton « Relire et valider » (`lib/proposer.ts`).
+   (`lib/redaction.ts`) et prévient l'équipe sur Slack (`lib/proposer.ts`). Chaque post a ses boutons « Publier » et « Refuser » dans
+   Slack : le clic arrive sur `/api/slack` (signature Slack vérifiée avec `SLACK_SIGNING_SECRET`), passe le post en
+   « Publié » dans le Studio, l'envoie à l'appli biped si `WEBHOOK_URL` est branché, et affiche qui a publié.
    La raison du choix est affichée sous chaque post. Demain, la même fonction tournera sur la base biped en direct
    (`POST /api/proposer`, appelable par une tâche planifiée) au lieu de l'export.
 4. **Relecture** : valider, modifier, demander une autre version, refuser avec une raison, copier le post.

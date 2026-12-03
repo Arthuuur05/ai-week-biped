@@ -267,7 +267,7 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
 
         <article className="connecteur">
           <div className="co-tete"><span className="co-icone" style={{ background: "rgba(224,30,90,.16)" }}>💬</span><div><h3>Slack</h3>{statut(c.slack)}</div></div>
-          <p>Dès que l&apos;agent a choisi les 2 posts du jour, l&apos;équipe est prévenue ici avec un bouton pour les valider. Chaque post publié y part aussi.</p>
+          <p>Dès que l&apos;agent a choisi les 2 posts du jour, l&apos;équipe est prévenue ici. Un clic sur « Publier » dans Slack les passe en publié dans le Studio.</p>
           <p className="co-client"><b>Pour brancher :</b> un webhook entrant du canal (gratuit), dans <code>SLACK_WEBHOOK_URL</code>. Marche avec le Slack de biped comme avec le tien.</p>
         </article>
 

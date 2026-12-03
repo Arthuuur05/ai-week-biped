@@ -33,7 +33,7 @@ export async function proposerPosts(faits: FaitsDuJour, lien?: string): Promise<
   let slack = false;
   try {
     slack = await annoncerPropositions(
-      posts.map((p, i) => ({ titre: p.titre, texte: p.texte, raison: choix[i].raison })),
+      posts.map((p, i) => ({ id: p.id, titre: p.titre, texte: p.texte, raison: choix[i].raison })),
       `${faits.challenge} · jour ${faits.numeroJour} sur ${faits.dureeJours}`,
       lien,
     );
