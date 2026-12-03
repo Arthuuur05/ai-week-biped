@@ -1,4 +1,4 @@
-# Pulse, l'agent de com de l'agence Élan pour biped
+# Écho, l'agent de com de l'agence Foulée pour biped
 
 Pendant un challenge, l'agent lit l'export Excel du back-office et propose chaque jour des posts
 personnalisés (classement, meilleur marcheur, sport original, défi du jour…), plus un bilan à mi-parcours.
