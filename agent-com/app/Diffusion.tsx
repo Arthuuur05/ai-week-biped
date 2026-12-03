@@ -7,6 +7,7 @@ import type { Journee } from "@/lib/stockage";
 import type { Alerte } from "@/lib/alertes";
 import { Pictogramme } from "./Logo";
 import { AGENT } from "@/lib/marque";
+import { MarqueEcho } from "./Echo";
 
 export type Canal = "push" | "slack" | "email" | "hubspot" | "webhook";
 export type Connecteurs = { push: boolean; slack: boolean; email: boolean; hubspot: boolean; webhook: boolean; base: boolean };
@@ -196,7 +197,7 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
           <div className="noeud"><span>🗄️</span><b>Back-office biped</b><small>prêt : API /api/donnees</small></div>
         </div>
         <div className="flux-liens gauche" aria-hidden><i /><i /></div>
-        <div className="flux-coeur"><Pictogramme taille={30} /><b>{AGENT}</b><small>rédige · relit · envoie</small></div>
+        <div className="flux-coeur"><MarqueEcho taille={34} /><b>{AGENT}</b><small>rédige · relit · envoie</small></div>
         <div className="flux-liens droite" aria-hidden><i /><i /><i /><i /><i /></div>
         <div className="flux-col">
           {(["push", "email", "slack", "hubspot", "webhook"] as Canal[]).map((k) => (

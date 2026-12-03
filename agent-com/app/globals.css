@@ -44,7 +44,7 @@ h1, h2, h3, h4 { letter-spacing: -.01em; }
 .entete-int { max-width: 1240px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .marque { display: flex; align-items: center; gap: 12px; margin-right: auto; color: #fff; }
 .marque .sep { width: 1px; height: 20px; background: var(--bord-fort); }
-.produit { font-weight: 600; color: var(--doux); }
+.produit { font-weight: 700; color: #fff; display: inline-flex; align-items: center; gap: 8px; font-size: 1.05rem; }
 .etats { display: flex; gap: 8px; flex-wrap: wrap; }
 .pastille { display: inline-flex; align-items: center; gap: 7px; font-size: .82rem; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: var(--carte-2); border: 1px solid var(--bord); color: var(--doux); }
 .pastille .point { width: 7px; height: 7px; border-radius: 50%; background: var(--jaune); box-shadow: 0 0 0 3px rgba(251,191,36,.15); }
@@ -380,3 +380,6 @@ a.bouton { text-decoration: none; display: inline-flex; align-items: center; }
 .connexion-form input { min-width: 240px; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: inherit; font: inherit; }
 .connexion-erreur { color: #f87171; margin-top: 10px; }
 .produit small { opacity: .6; font-weight: 500; margin-left: 6px; }
+.pied-marque { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 28px 16px 40px; font-size: .82rem; color: var(--doux); opacity: .8; }
+.connexion-marque { display: inline-flex; align-items: center; gap: 12px; font-size: 2.4rem; font-weight: 800; letter-spacing: -.02em; margin-bottom: 6px; }
+.connexion .surtitre { display: inline-flex; align-items: center; gap: 6px; }

@@ -6,6 +6,7 @@ import { AGENCE, AGENT } from "@/lib/marque";
 import { interet } from "@/lib/choix";
 import type { Journee, Post, Statut } from "@/lib/stockage";
 import Logo, { Pictogramme } from "./Logo";
+import { MarqueEcho } from "./Echo";
 import Visuel from "./Visuel";
 import { visuelPour } from "@/lib/visuels";
 import type { Alerte } from "@/lib/alertes";
@@ -76,6 +77,8 @@ export default function Studio() {
     setEnCours({ type: "import", n: 0 });
     const form = new FormData();
     form.append("export", fichier);
+    // En mode démo, les participants deviennent des personnes fictives : rien de nominatif à l'écran.
+    try { if ((JSON.parse(localStorage.getItem("biped-diffusion-v1") ?? "{}").mode ?? "demo") === "demo") form.append("prenoms", "fictifs"); } catch { form.append("prenoms", "fictifs"); }
     try {
       const r = await fetch("/api/export", { method: "POST", body: form });
       const j = await r.json();
@@ -128,7 +131,7 @@ export default function Studio() {
           <div className="marque">
             <Logo hauteur={24} />
             <span className="sep" />
-            <span className="produit">{AGENT} <small>par l&apos;agence {AGENCE}</small></span>
+            <span className="produit"><MarqueEcho taille={22} /> {AGENT} <small>par l&apos;agence {AGENCE}</small></span>
           </div>
           {journee && <PastilleMode onClick={() => setVue("connexions")} />}
         </div>
@@ -200,6 +203,7 @@ export default function Studio() {
         </div>
       )}
 
+      <footer className="pied-marque"><MarqueEcho taille={16} /> {AGENT} · une création de l&apos;agence {AGENCE} pour biped</footer>
       {toast && <div className={`toast ${toast.erreur ? "erreur" : ""}`} role="status">{toast.texte}</div>}
     </div>
     </DiffusionProvider>

@@ -83,7 +83,10 @@ export function choisirMeilleures(f: FaitsDuJour, n: number, historique: string[
     })
     .filter((x) => x.raison)
     .sort((a, b) => b.score - a.score);
+  // Qui est mis en avant par une idée (pour ne pas faire 2 posts sur la même personne le même jour).
+  const vedette = (i: Idee) => { const k = f.faits.find((x) => x.id === i.faits[0])?.chiffres; return String(k?.qui ?? k?.exemple_qui ?? k?.star ?? ""); };
   const choisies: Note[] = [];
-  for (const x of notes) if (choisies.length < n && !choisies.some((c) => c.idee.faits[0] === x.idee.faits[0])) choisies.push(x);
+  for (const x of notes)
+    if (choisies.length < n && !choisies.some((c) => c.idee.faits[0] === x.idee.faits[0] || (vedette(x.idee) && vedette(x.idee) === vedette(c.idee)))) choisies.push(x);
   return choisies;
 }

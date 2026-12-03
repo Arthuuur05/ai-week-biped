@@ -17,5 +17,5 @@ export async function POST(req: Request) {
     console.error(e);
     return Response.json({ erreur: "Fichier illisible : est-ce bien l'export Excel du challenge ?" }, { status: 400 });
   }
-  return Response.json(await ingerer(data, { jour: String(form.get("jour") || ""), avecPrenom: form.get("prenoms") !== "off", lien: new URL(req.url).origin }));
+  return Response.json(await ingerer(data, { jour: String(form.get("jour") || ""), avecPrenom: form.get("prenoms") !== "off", fictifs: form.get("prenoms") === "fictifs", lien: new URL(req.url).origin }));
 }

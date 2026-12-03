@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Logo from "../Logo";
+import { MarqueEcho } from "../Echo";
 import { AGENCE, AGENT } from "@/lib/marque";
 
 export default function Connexion() {
@@ -18,8 +19,8 @@ export default function Connexion() {
   return (
     <div className="app">
       <section className="accueil connexion">
-        <Logo hauteur={28} />
-        <p className="surtitre">{AGENT} · agence {AGENCE}</p>
+        <div className="connexion-marque"><MarqueEcho taille={44} /><span>{AGENT}</span></div>
+        <p className="surtitre">par l&apos;agence {AGENCE} · pour <Logo hauteur={13} /></p>
         <h1>Accès réservé à l&apos;équipe</h1>
         <form onSubmit={entrer} className="connexion-form">
           <input type="password" autoFocus placeholder="Mot de passe de l'équipe" value={mdp} onChange={(e) => setMdp(e.target.value)} />
