@@ -124,26 +124,3 @@ export const IDEES: Idee[] = [
 export function faitsPour(idee: Idee, faits: Fait[]): Fait[] {
   return faits.filter((f) => idee.faits.includes(f.id) || f.id === "compte_a_rebours");
 }
-
-// Choisit `nb` idées pour le jour : réalisables avec les faits, priorité au bilan de mi-parcours,
-// puis aux idées les moins utilisées récemment pour ce challenge.
-// `forcer` : ids d'idées à inclure quoi qu'il arrive (ex. bilan à mi-parcours demandé un autre jour).
-export function choisirIdees(f: FaitsDuJour, nb: number, dejaUtilisees: string[], forcer: string[] = []): Idee[] {
-  const presents = new Set(f.faits.map((x) => x.id));
-  const possibles = IDEES.filter(
-    (i) => i.faits.some((id) => presents.has(id)) && (forcer.includes(i.id) || (i.quand ? i.quand(f) : true)),
-  );
-  const usage = (id: string) => dejaUtilisees.filter((u) => u === id).length;
-  const derniere = (id: string) => dejaUtilisees.lastIndexOf(id); // -1 = jamais
-  const tries = [...possibles].sort((a, b) => {
-    const pa = forcer.includes(a.id) || a.quand ? 1 : 0;
-    const pb = forcer.includes(b.id) || b.quand ? 1 : 0;
-    if (pa !== pb) return pb - pa;
-    return usage(a.id) - usage(b.id) || derniere(a.id) - derniere(b.id);
-  });
-  // Variété dans la journée : deux posts du même jour ne reposent pas sur le même fait principal.
-  const choisies: Idee[] = [];
-  for (const i of tries) if (!choisies.some((c) => c.faits[0] === i.faits[0])) choisies.push(i);
-  for (const i of tries) if (!choisies.includes(i)) choisies.push(i); // s'il manque des idées
-  return choisies.slice(0, nb);
-}

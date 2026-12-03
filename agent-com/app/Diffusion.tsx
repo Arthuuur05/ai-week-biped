@@ -5,7 +5,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import qrcode from "qrcode-generator";
 import type { Journee } from "@/lib/stockage";
 import type { Alerte } from "@/lib/alertes";
-import { emailsDuJour } from "@/lib/emails";
 import { Pictogramme } from "./Logo";
 
 export type Canal = "push" | "slack" | "email" | "hubspot" | "webhook";
@@ -160,31 +159,6 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
   const lienPush = `https://ntfy.sh/${reglages.topic}`;
   const membres = journee.faits.instantane?.membres ?? [];
   const derniersPush = journal.filter((e) => e.canal === "push" && e.statut === "envoye").slice(0, 3);
-  const emails = useMemo(() => emailsDuJour(journee.faits), [journee]);
-
-  async function tester(canal: Canal) {
-    setOccupe(canal);
-    const ctx = `${journee.challenge} · jour ${journee.numero_jour}`;
-    try {
-      const essai: Record<Canal, () => Promise<Bilan>> = {
-        push: () => diffuser("push", [{ titre: "🎉 Ça marche !", message: `Les notifications du challenge ${journee.challenge} arrivent bien sur ce téléphone.` }], { titres: [{ titre: "🎉 Test push" }] }),
-        email: () => {
-          const e = emails[0];
-          return diffuser("email", [{ email: reglages.emailTest, pour: e?.pour ?? "toi", sujet: e?.sujet ?? "Test biped", corps: e?.corps ?? "Ceci est un test.", pied: ctx, stats: e?.stats }], { titres: [{ titre: `Test · ${e?.sujet ?? "email"}`, pour: e?.pour }] });
-        },
-        slack: () => diffuser("slack", [{ titre: "🔌 Le Studio biped est branché", texte: "Les posts validés arriveront ici, prêts à être publiés.", contexte: ctx }], { titres: [{ titre: "Test Slack" }] }),
-        hubspot: () => diffuser("hubspot", [{ email: reglages.emailTest, prenom: "Test", note: `Test de synchronisation depuis le Studio biped (${ctx}).` }], { titres: [{ titre: "Contact de test" }] }),
-        webhook: () => diffuser("webhook", [{ type: "test", challenge: journee.challenge, jour: journee.jour }], { evenement: "test", titres: [{ titre: "Test webhook" }] }),
-      };
-      if ((canal === "email" || canal === "hubspot") && !EMAIL.test(reglages.emailTest)) throw new Error("Indique d'abord ton adresse de test, juste au-dessus");
-      const b = await essai[canal]();
-      notifier(b.simule ? (canal === "email" ? "Email pas encore parti : ajoute la clé Brevo dans Vercel (voir la carte Emails perso)" : `${CANAUX[canal].nom} : envoi simulé (pas encore branché)`) : `${CANAUX[canal].nom} : test envoyé ✓`);
-    } catch (e) {
-      notifier(e instanceof Error ? e.message : "Test impossible", true);
-    } finally {
-      setOccupe("");
-    }
-  }
 
   async function syncCrm() {
     setOccupe("hubspot");
@@ -205,9 +179,6 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
   }
 
   const statut = (ok: boolean) => <span className={`etat-connecteur ${ok ? "ok" : "demo"}`}>{ok ? "● Branché" : "◌ Simulé en démo"}</span>;
-  const bouton = (canal: Canal, texte = "Tester") => (
-    <button className="bouton secondaire" disabled={!!occupe} onClick={() => tester(canal)}>{occupe === canal ? <><span className="rouage" /> Envoi…</> : texte}</button>
-  );
 
   return (
     <section className="connexions">
@@ -241,12 +212,9 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
             : "Les emails partent vers les vrais participants et les notifications perso vers l'appli biped. Chaque envoi reste déclenché à la main."}</p>
           {demo && (
             <label className="champ-test">
-              <span>Ton adresse de test</span>
+              <span>Adresse qui reçoit les emails en démo</span>
               <span className="champ-test-ligne">
                 <input type="email" placeholder="toi@exemple.fr" value={reglages.emailTest} onChange={(e) => regler({ emailTest: e.target.value.trim() })} />
-                <button type="button" className="bouton primaire" disabled={!!occupe || !EMAIL.test(reglages.emailTest)} onClick={() => tester("email")}>
-                  {occupe === "email" ? <><span className="rouage" /> Envoi…</> : "✉️ M'envoyer un email test"}
-                </button>
               </span>
             </label>
           )}
@@ -274,9 +242,9 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
               <ol className="co-etapes">
                 <li>Installe l&apos;appli gratuite <b>ntfy</b> (App Store ou Google Play).</li>
                 <li>Scanne le QR code, ou abonne-toi au canal <code>{reglages.topic}</code>.</li>
-                <li>Appuie sur Tester : la notification arrive en 2 secondes.</li>
+                <li>Les notifications poussées depuis l&apos;onglet Notifications arrivent en 2 secondes.</li>
               </ol>
-              <div className="co-actions">{bouton("push", "📲 Envoyer un test")}<a className="bouton fantome" href={lienPush} target="_blank" rel="noreferrer">Ouvrir le canal</a></div>
+              <div className="co-actions"><a className="bouton fantome" href={lienPush} target="_blank" rel="noreferrer">Ouvrir le canal</a></div>
               <p className="co-client"><b>Chez biped :</b> les mêmes messages partent dans leur appli via leur service de push, branché par le webhook.</p>
             </div>
             <QR texte={lienPush} />
@@ -295,14 +263,12 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
           <div className="co-tete"><span className="co-icone" style={{ background: "rgba(56,189,248,.16)" }}>✉️</span><div><h3>Emails perso</h3>{statut(c.email)}</div></div>
           <p>Un email designé aux couleurs biped pour chaque participant, envoyé en un clic.</p>
           <p className="co-client"><b>Pour brancher :</b> compte Brevo gratuit (300 emails/jour), puis <code>BREVO_API_KEY</code> et <code>EMAIL_EXPEDITEUR</code>. Chez biped, leur propre domaine d&apos;envoi.</p>
-          <div className="co-actions">{bouton("email", "✉️ M'envoyer un exemple")}</div>
         </article>
 
         <article className="connecteur">
           <div className="co-tete"><span className="co-icone" style={{ background: "rgba(224,30,90,.16)" }}>💬</span><div><h3>Slack</h3>{statut(c.slack)}</div></div>
-          <p>Chaque post validé part dans un canal, mis en forme, avec un clic sur « Publier ».</p>
+          <p>Dès que l&apos;agent a choisi les 2 posts du jour, l&apos;équipe est prévenue ici avec un bouton pour les valider. Chaque post publié y part aussi.</p>
           <p className="co-client"><b>Pour brancher :</b> un webhook entrant du canal (gratuit), dans <code>SLACK_WEBHOOK_URL</code>. Marche avec le Slack de biped comme avec le tien.</p>
-          <div className="co-actions">{bouton("slack")}</div>
         </article>
 
         <article className="connecteur">
@@ -310,7 +276,6 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
           <p>Chaque participant a sa fiche contact, avec une note du jour : points, rang, pas, palier.</p>
           <p className="co-client"><b>Pour brancher :</b> CRM HubSpot gratuit, appli privée avec droits contacts, dans <code>HUBSPOT_TOKEN</code>.</p>
           <div className="co-actions">
-            {bouton("hubspot")}
             {confirmerCrm ? (
               <span className="confirmer"><button className="bouton primaire" disabled={!!occupe} onClick={syncCrm}>Oui, synchroniser</button><button className="bouton fantome" onClick={() => setConfirmerCrm(false)}>Annuler</button></span>
             ) : (
@@ -323,7 +288,6 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
           <div className="co-tete"><span className="co-icone" style={{ background: "rgba(34,164,71,.16)" }}>🔗</span><div><h3>Appli et base biped</h3>{statut(c.webhook)}</div></div>
           <p>Posts publiés et notifications envoyés en JSON à leur appli ou à leur base de données, en temps réel.</p>
           <p className="co-client"><b>Pour brancher :</b> l&apos;adresse de réception de leur équipe technique dans <code>WEBHOOK_URL</code>, sécurisée par <code>WEBHOOK_SECRET</code>.</p>
-          <div className="co-actions">{bouton("webhook")}</div>
         </article>
 
         <article className="connecteur">
@@ -339,7 +303,7 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
           {journal.length > 0 && <button className="bouton fantome" onClick={vider}>Vider</button>}
         </div>
         {journal.length === 0 ? (
-          <p className="journal-vide">Rien n&apos;est encore parti. Teste un canal ou pousse une notification.</p>
+          <p className="journal-vide">Rien n&apos;est encore parti depuis ce navigateur.</p>
         ) : (
           <ul>
             {journal.slice(0, 40).map((e) => (

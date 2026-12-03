@@ -70,6 +70,36 @@ export async function envoyerSlack(titre: string, texte: string, contexte: strin
   if (!r.ok) throw new Error(`Slack a refusé l'envoi (${r.status})`);
 }
 
+// Alerte à l'équipe biped : de nouveaux posts attendent leur validation. Rien n'est publié ici.
+export async function annoncerPropositions(
+  posts: { titre: string; texte: string; raison: string }[],
+  contexte: string,
+  lien?: string,
+) {
+  const url = process.env.SLACK_WEBHOOK_URL;
+  if (!url || !posts.length) return false;
+  const titre = posts.length > 1 ? `✦ ${posts.length} posts prêts à valider` : "✦ 1 post prêt à valider";
+  const blocks: unknown[] = [
+    { type: "header", text: { type: "plain_text", text: titre, emoji: true } },
+    { type: "context", elements: [{ type: "mrkdwn", text: `${contexte} · choisis par l'agent parmi toutes les idées du jour` }] },
+  ];
+  posts.forEach((p, i) => {
+    blocks.push({ type: "divider" });
+    blocks.push({ type: "section", text: { type: "mrkdwn", text: `*${i + 1}. ${p.titre}*\n_Pourquoi : ${p.raison}_\n\n${p.texte}`.slice(0, 2900) } });
+  });
+  blocks.push({ type: "divider" });
+  if (lien)
+    blocks.push({ type: "actions", elements: [{ type: "button", style: "primary", text: { type: "plain_text", text: "Relire et valider", emoji: true }, url: lien }] });
+  blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: "🛡️ Rien n'est publié sans validation dans le Studio." }] });
+  const r = await appeler("Slack", url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: titre, blocks }),
+  });
+  if (!r.ok) throw new Error(`Slack a refusé l'envoi (${r.status})`);
+  return true;
+}
+
 // --- Email (Brevo) ----------------------------------------------------------------
 
 

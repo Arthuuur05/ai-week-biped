@@ -165,7 +165,8 @@ for (const [id, ms] of Object.entries(EN_PLUS)) MODELES[id] = [...(MODELES[id] ?
 
 export function redigerSansIA(f: FaitsDuJour, idee: Idee, dejaPublies: string[], aRemplacer?: string): Texte {
   const par = (id: string) => (f.faits.find((x: Fait) => x.id === id)?.chiffres as C | undefined) ?? null;
-  const textes = (MODELES[idee.id] ?? []).map((m) => m(par, f)).filter((x): x is Texte => !!x);
+  // Un modèle qui citerait un chiffre ou un prénom absent (« undefined ») est écarté.
+  const textes = (MODELES[idee.id] ?? []).map((m) => m(par, f)).filter((x): x is Texte => !!x && !/undefined|NaN/.test(x.titre + x.texte));
   if (!textes.length) return { titre: idee.nom, texte: f.faits.filter((x) => idee.faits.includes(x.id)).map((x) => x.titre).join("\n") };
   const neufs = textes.filter((t) => t.texte !== aRemplacer && !dejaPublies.includes(t.texte));
   const choix = neufs.length ? neufs : textes.filter((t) => t.texte !== aRemplacer);

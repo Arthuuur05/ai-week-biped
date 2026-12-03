@@ -372,3 +372,6 @@ a.bouton { text-decoration: none; display: inline-flex; align-items: center; }
 .email-rangee .email-tete { flex: 1; min-width: 0; }
 .email-envoi { flex: none; }
 .apercu-iframe { width: 100%; border: 0; border-radius: 16px; background: #eef0f7; margin: 6px 0; display: block; }
+
+.pourquoi { margin: 2px 0 10px; font-size: .82rem; color: var(--violet-3); opacity: .9; }
+.aide-agent { margin: 0; max-width: 340px; font-size: .85rem; color: var(--violet-3); }

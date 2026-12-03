@@ -11,9 +11,12 @@ Une seule page, le **studio de posts** :
 1. **Importer l'export** (glisser-déposer). Le code calcule les faits du jour (`lib/faits.ts`), sans IA, et les
    enregistre pour le jour de l'export. Le fichier n'est pas conservé.
 2. **Tableau de bord du challenge** : jour X sur Y, classement des équipes, chiffres du jour, sports pratiqués.
-3. **Posts proposés** : l'agent choisit des idées variées (`lib/idees.ts`, 13 idées, jamais deux posts sur le même
-   fait le même jour, bilan à mi-parcours au jour du milieu) et Claude les rédige à partir des seuls faits
-   (`lib/redaction.ts`). On peut aussi choisir une idée précise.
+3. **Posts proposés tout seuls** : aucun bouton à cliquer. À chaque export, l'agent note toutes les idées
+   réalisables (`lib/choix.ts` : duel serré, sport jamais vu, palier tout proche, bilan de mi-parcours…, moins de
+   points pour une idée déjà utilisée la veille), garde les 2 meilleures sur des sujets différents, les rédige
+   (`lib/redaction.ts`) et prévient l'équipe sur Slack avec un bouton « Relire et valider » (`lib/proposer.ts`).
+   La raison du choix est affichée sous chaque post. Demain, la même fonction tournera sur la base biped en direct
+   (`POST /api/proposer`, appelable par une tâche planifiée) au lieu de l'export.
 4. **Relecture** : valider, modifier, demander une autre version, refuser avec une raison, copier le post.
    Le texte d'origine de l'IA et les faits utilisés restent visibles sous chaque post.
 5. **Historique** dans Supabase (`lib/stockage.ts`, tables `journees_com` et `posts_com`). Si la base est reliée
@@ -43,4 +46,4 @@ pas stocké ; seuls les posts et les faits agrégés qu'ils citent le sont.
 1. Relier une base Supabase au projet Vercel (Storage > Supabase) : variables `SUPABASE_URL`,
    `SUPABASE_SERVICE_ROLE_KEY` et `POSTGRES_URL` ajoutées automatiquement.
 2. Mise en ligne sur Vercel (racine du projet : `agent-com`), avec un accès protégé.
-3. Envoi des posts validés sur Slack (option).
+3. Lecture directe de la base biped à la place de l'export, plusieurs fois par jour, via `POST /api/proposer`.

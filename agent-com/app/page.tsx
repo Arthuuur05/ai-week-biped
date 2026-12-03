@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Fait } from "@/lib/faits";
 import { IDEES } from "@/lib/idees";
+import { interet } from "@/lib/choix";
 import type { Journee, Post, Statut } from "@/lib/stockage";
 import Logo, { Pictogramme } from "./Logo";
 import Visuel from "./Visuel";
@@ -29,7 +30,6 @@ export default function Studio() {
   const [filtre, setFiltre] = useState<Filtre>("a_valider");
   const [enCours, setEnCours] = useState<{ type: "import" | "generer"; n: number } | null>(null);
   const [toast, setToast] = useState<{ texte: string; erreur?: boolean } | null>(null);
-  const [menuIdees, setMenuIdees] = useState(false);
   const [vue, setVue] = useState<"posts" | "notifs" | "emails" | "connexions">("posts");
 
   const notifier = useCallback((texte: string, erreur = false) => {
@@ -83,9 +83,10 @@ export default function Studio() {
       setEtat((e) =>
         e ? { ...e, journees: [j, ...e.journees.filter((x) => !(x.challenge === j.challenge && x.jour === j.jour))] } : e,
       );
-      notifier(`Export du jour ${j.numero_jour} importé`);
-      const dejaDesPosts = etat?.posts.some((p) => p.challenge === j.challenge && p.jour === j.jour);
-      if (!dejaDesPosts) await generer({ challenge: j.challenge, jour: j.jour }, { nb: 2 }, j);
+      const prop = j.proposition as { posts: Post[]; slack: boolean; raison?: string } | undefined;
+      if (prop?.posts.length) setEtat((e) => (e ? { ...e, posts: [...prop.posts, ...e.posts] } : e));
+      setFiltre("a_valider");
+      notifier(prop?.posts.length ? `${prop.posts.length} posts proposés${prop.slack ? ", équipe prévenue sur Slack" : ""}` : `Export du jour ${j.numero_jour} importé`);
     } catch (e) {
       notifier(e instanceof Error ? e.message : "Import impossible", true);
     } finally {
@@ -93,29 +94,24 @@ export default function Studio() {
     }
   }
 
-  async function generer(cible = sel, opts: { nb?: number; idee?: string } = { nb: 2 }, source: Journee | null = journee) {
-    if (!cible) return;
-    setMenuIdees(false);
-    setFiltre("a_valider");
-    setEnCours({ type: "generer", n: opts.idee ? 1 : opts.nb ?? 2 });
-    try {
-      const r = await fetch("/api/generer", { method: "POST", body: JSON.stringify({
-          ...cible,
-          ...opts,
-          faits: source?.faits,
-          historique: (etat?.posts ?? []).filter((p) => p.challenge === cible.challenge).map(({ idee, texte, statut, cree_le }) => ({ idee, texte, statut, cree_le })),
-        }),
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.erreur);
-      setEtat((e) => (e ? { ...e, posts: [...j.posts, ...e.posts] } : e));
-      notifier(j.posts.length > 1 ? `${j.posts.length} nouveaux posts à relire` : "Nouveau post à relire");
-    } catch (e) {
-      notifier(e instanceof Error ? e.message : "Génération impossible", true);
-    } finally {
-      setEnCours(null);
-    }
-  }
+  // Jour importé mais sans aucun post (ex. ancien import) : l'agent propose tout seul, sans clic.
+  const dejaRelance = useRef<string>("");
+  useEffect(() => {
+    if (!etat || !sel || enCours) return;
+    const cle = `${sel.challenge}|${sel.jour}`;
+    if (dejaRelance.current === cle || etat.posts.some((p) => p.challenge === sel.challenge && p.jour === sel.jour)) return;
+    dejaRelance.current = cle;
+    setEnCours({ type: "generer", n: 2 });
+    fetch("/api/proposer", { method: "POST", body: JSON.stringify({ ...sel, faits: journee?.faits }) })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.erreur) throw new Error(j.erreur);
+        if (j.posts?.length) setEtat((e) => (e ? { ...e, posts: [...j.posts, ...e.posts] } : e));
+        if (j.posts?.length) notifier(`${j.posts.length} posts proposés${j.slack ? ", équipe prévenue sur Slack" : ""}`);
+      })
+      .catch((e) => notifier(e instanceof Error ? e.message : "Proposition impossible", true))
+      .finally(() => setEnCours(null));
+  }, [etat, sel, enCours, journee, notifier]);
 
   function remplacer(p: Post) {
     setEtat((e) => (e ? { ...e, posts: e.posts.map((x) => (x.id === p.id ? p : x)) } : e));
@@ -175,17 +171,7 @@ export default function Studio() {
                 <p className="surtitre">{dateCourte(journee.jour)} · jour {journee.numero_jour}</p>
                 <h1>Posts du jour</h1>
               </div>
-              <div className="boutons">
-                <div className="menu-ancre">
-                  <button className="bouton secondaire" onClick={() => setMenuIdees((m) => !m)} disabled={!!enCours}>
-                    Choisir une idée
-                  </button>
-                  {menuIdees && <MenuIdees faits={journee.faits.faits} onChoix={(idee) => generer(sel, { idee })} onFermer={() => setMenuIdees(false)} />}
-                </div>
-                <button className="bouton primaire" onClick={() => generer(sel, { nb: 2 })} disabled={!!enCours}>
-                  <span aria-hidden>✦</span> Générer 2 posts
-                </button>
-              </div>
+              <p className="aide-agent">✦ L&apos;agent choisit les 2 posts les plus intéressants à chaque nouvel export et prévient l&apos;équipe sur Slack.</p>
             </div>
 
             <nav className="segments" aria-label="Filtrer les posts">
@@ -206,7 +192,6 @@ export default function Studio() {
               <Vide
                 filtre={filtre}
                 aucunPost={postsDuJour.length === 0}
-                onGenerer={() => generer(sel, { nb: 2 })}
               />
             )}
             </>)}
@@ -594,27 +579,6 @@ function Chiffres({ faits }: { faits: Fait[] }) {
   );
 }
 
-function MenuIdees({ faits, onChoix, onFermer }: { faits: Fait[]; onChoix: (id: string) => void; onFermer: () => void }) {
-  const presents = new Set(faits.map((f) => f.id));
-  return (
-    <>
-      <div className="voile" onClick={onFermer} />
-      <div className="menu-idees" role="menu">
-        <p className="menu-titre">Quelle idée de post ?</p>
-        {IDEES.map((i) => {
-          const possible = i.faits.some((id) => presents.has(id));
-          return (
-            <button key={i.id} role="menuitem" disabled={!possible} onClick={() => onChoix(i.id)} title={possible ? i.consigne : "Pas de données pour cette idée aujourd'hui"}>
-              <span className="mi-emoji">{i.emoji}</span>
-              <span>{i.nom}</span>
-            </button>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
 function Squelette() {
   return (
     <article className="post squelette">
@@ -627,13 +591,12 @@ function Squelette() {
   );
 }
 
-function Vide({ filtre, aucunPost, onGenerer }: { filtre: Filtre; aucunPost: boolean; onGenerer: () => void }) {
+function Vide({ filtre, aucunPost }: { filtre: Filtre; aucunPost: boolean }) {
   if (aucunPost)
     return (
       <div className="vide">
         <span className="vide-icone">✦</span>
-        <p><b>Aucun post pour ce jour.</b> L&apos;agent choisit des idées variées à partir des chiffres de l&apos;export.</p>
-        <button className="bouton primaire" onClick={onGenerer}>Générer 2 posts</button>
+        <p><b>Aucun post pour ce jour.</b> Dépose l&apos;export du jour : l&apos;agent propose aussitôt les 2 meilleurs posts.</p>
       </div>
     );
   return (
@@ -652,6 +615,7 @@ function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Jo
   const [refus, setRefus] = useState(false);
   const [raison, setRaison] = useState("");
   const idee = IDEES.find((i) => i.id === post.idee);
+  const pourquoi = useMemo(() => (idee ? interet(idee, journee.faits).raison : ""), [idee, journee]);
   const retouche = post.texte !== post.texte_ia;
   const brouillon = post.texte.startsWith("Brouillon sans IA");
 
@@ -731,6 +695,7 @@ function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Jo
         <span className="etiquette-idee">{idee?.emoji} {idee?.nom ?? post.idee}</span>
         <span className={`statut ${post.statut}`}>{STATUTS[post.statut]}</span>
       </div>
+      {pourquoi && <p className="pourquoi">✦ Choisi par l&apos;agent : {pourquoi}</p>}
 
       {edition ? (
         <div className="edition">
