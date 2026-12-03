@@ -1,6 +1,7 @@
 import "./globals.css";
+import { AGENCE, AGENT } from "@/lib/marque";
 
-export const metadata = { title: "Studio de posts · biped", description: "Les posts du challenge, préparés par l'agent et validés par biped." };
+export const metadata = { title: `${AGENT} · agence ${AGENCE}`, description: `Les posts du challenge biped, préparés par ${AGENT} et validés par l'équipe.` };
 export const viewport = { themeColor: "#050816" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -375,3 +375,8 @@ a.bouton { text-decoration: none; display: inline-flex; align-items: center; }
 
 .pourquoi { margin: 2px 0 10px; font-size: .82rem; color: var(--violet-3); opacity: .9; }
 .aide-agent { margin: 0; max-width: 340px; font-size: .85rem; color: var(--violet-3); }
+.connexion { text-align: center; }
+.connexion-form { display: flex; gap: 8px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+.connexion-form input { min-width: 240px; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: inherit; font: inherit; }
+.connexion-erreur { color: #f87171; margin-top: 10px; }
+.produit small { opacity: .6; font-weight: 500; margin-left: 6px; }

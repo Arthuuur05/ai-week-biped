@@ -6,6 +6,7 @@
 // - Webhook : WEBHOOK_URL (+ WEBHOOK_SECRET) pour pousser vers la base de données ou l'appli du client.
 
 import { emailHtml, type StatsEmail } from "./emailHtml";
+import { AGENT, SIGNATURE } from "./marque";
 
 export type Canal = "push" | "slack" | "email" | "hubspot" | "webhook";
 
@@ -63,7 +64,7 @@ export async function envoyerSlack(titre: string, texte: string, contexte: strin
       blocks: [
         { type: "header", text: { type: "plain_text", text: titre.slice(0, 150), emoji: true } },
         { type: "section", text: { type: "mrkdwn", text: texte.slice(0, 2900) } },
-        { type: "context", elements: [{ type: "mrkdwn", text: `✅ Validé dans le Studio biped · ${contexte}` }] },
+        { type: "context", elements: [{ type: "mrkdwn", text: `✅ Validé par l'équipe · ${contexte} · ${SIGNATURE}` }] },
       ],
     }),
   });
@@ -83,7 +84,7 @@ export async function annoncerPropositions(
   const titre = posts.length > 1 ? `✦ ${posts.length} posts prêts à publier` : "✦ 1 post prêt à publier";
   const blocks: unknown[] = [
     { type: "header", text: { type: "plain_text", text: titre, emoji: true } },
-    { type: "context", elements: [{ type: "mrkdwn", text: `${contexte} · choisis par l'agent parmi toutes les idées du jour` }] },
+    { type: "context", elements: [{ type: "mrkdwn", text: `${contexte} · choisis par ${AGENT} parmi toutes les idées du jour` }] },
   ];
   posts.forEach((p, i) => {
     blocks.push({ type: "divider" });
@@ -97,7 +98,7 @@ export async function annoncerPropositions(
           text: { type: "plain_text", text: "✅ Publier", emoji: true },
           confirm: {
             title: { type: "plain_text", text: "Publier ce post ?" },
-            text: { type: "mrkdwn", text: `« ${p.titre.slice(0, 120)} » sera marqué publié dans le Studio biped.` },
+            text: { type: "mrkdwn", text: `« ${p.titre.slice(0, 120)} » sera publié et marqué publié dans le Studio.` },
             confirm: { type: "plain_text", text: "Publier" },
             deny: { type: "plain_text", text: "Annuler" },
           },
@@ -131,7 +132,7 @@ async function envoyerResend(cle: string, a: string, sujet: string, corps: strin
   if (!r.ok) throw new Error(`L'envoi a échoué (${r.status}) : ${(await r.text()).slice(0, 200)}`);
 }
 
-export async function envoyerEmail(a: string, nom: string, sujet: string, corps: string, pied = "Envoyé depuis le Studio biped", stats?: StatsEmail | null) {
+export async function envoyerEmail(a: string, nom: string, sujet: string, corps: string, pied = `Préparé par ${SIGNATURE}`, stats?: StatsEmail | null) {
   if (process.env.RESEND_API_KEY) return envoyerResend(process.env.RESEND_API_KEY.trim().replace(/^["']|["']$/g, ""), a, sujet, corps, pied, stats);
   const cle = process.env.BREVO_API_KEY?.trim();
   const de = process.env.EMAIL_EXPEDITEUR;
@@ -185,6 +186,6 @@ export async function envoyerWebhook(evenement: string, elements: unknown[]) {
   if (!url) throw new NonConfigure("Le webhook n'est pas encore branché");
   const h: Record<string, string> = { "content-type": "application/json" };
   if (process.env.WEBHOOK_SECRET) h["x-biped-secret"] = process.env.WEBHOOK_SECRET;
-  const r = await appeler("Le webhook", url, { method: "POST", headers: h, body: JSON.stringify({ source: "studio-biped", evenement, envoye_le: new Date().toISOString(), elements }) });
+  const r = await appeler("Le webhook", url, { method: "POST", headers: h, body: JSON.stringify({ source: `${AGENT.toLowerCase()}-agence-elan`, evenement, envoye_le: new Date().toISOString(), elements }) });
   if (!r.ok) throw new Error(`Le webhook a répondu ${r.status}`);
 }

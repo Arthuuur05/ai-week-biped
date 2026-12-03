@@ -6,6 +6,7 @@ import qrcode from "qrcode-generator";
 import type { Journee } from "@/lib/stockage";
 import type { Alerte } from "@/lib/alertes";
 import { Pictogramme } from "./Logo";
+import { AGENT } from "@/lib/marque";
 
 export type Canal = "push" | "slack" | "email" | "hubspot" | "webhook";
 export type Connecteurs = { push: boolean; slack: boolean; email: boolean; hubspot: boolean; webhook: boolean; base: boolean };
@@ -192,10 +193,10 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
       <div className="flux" aria-label="Schéma des connexions">
         <div className="flux-col">
           <div className="noeud ok"><span>📊</span><b>Export Excel</b><small>aujourd&apos;hui</small></div>
-          <div className={`noeud ${c.base ? "ok" : ""}`}><span>🗄️</span><b>Base de données</b><small>{c.base ? "branchée" : "à brancher"}</small></div>
+          <div className="noeud"><span>🗄️</span><b>Back-office biped</b><small>prêt : API /api/donnees</small></div>
         </div>
         <div className="flux-liens gauche" aria-hidden><i /><i /></div>
-        <div className="flux-coeur"><Pictogramme taille={30} /><b>Studio biped</b><small>rédige · relit · envoie</small></div>
+        <div className="flux-coeur"><Pictogramme taille={30} /><b>{AGENT}</b><small>rédige · relit · envoie</small></div>
         <div className="flux-liens droite" aria-hidden><i /><i /><i /><i /><i /></div>
         <div className="flux-col">
           {(["push", "email", "slack", "hubspot", "webhook"] as Canal[]).map((k) => (
@@ -293,7 +294,7 @@ export function Connexions({ journee, notifier }: { journee: Journee; notifier: 
         <article className="connecteur">
           <div className="co-tete"><span className="co-icone" style={{ background: "rgba(251,191,36,.16)" }}>🗄️</span><div><h3>Données du challenge</h3><span className={`etat-connecteur ${c.base ? "ok" : "demo"}`}>{c.base ? "● Historique enregistré" : "◌ Mémoire du navigateur"}</span></div></div>
           <p>Aujourd&apos;hui, l&apos;export Excel suffit : il contient tout ce qu&apos;il faut.</p>
-          <p className="co-client"><b>Chez biped :</b> lecture directe de leur base (Postgres, MySQL) ou de leur API à la place de l&apos;export, pour que tout tourne seul plusieurs fois par jour.</p>
+          <p className="co-client"><b>Chez biped :</b> leur back-office envoie les mêmes données en JSON sur <code>/api/donnees</code> (clé <code>BIPED_CLE</code>), aussi souvent qu&apos;ils veulent. {AGENT} propose alors les posts tout seul, sans export.</p>
         </article>
       </div>
 

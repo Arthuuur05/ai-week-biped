@@ -1,4 +1,4 @@
-# Agent de com biped
+# Pulse, l'agent de com de l'agence Élan pour biped
 
 Pendant un challenge, l'agent lit l'export Excel du back-office et propose chaque jour des posts
 personnalisés (classement, meilleur marcheur, sport original, défi du jour…), plus un bilan à mi-parcours.
@@ -25,7 +25,13 @@ Une seule page, le **studio de posts** :
    au projet Vercel, les tables sont créées automatiquement au premier lancement (`lib/schema.ts`). Sans
    Supabase, un fichier local `.data/base.json` prend le relais.
 
-Par défaut, aucun participant n'est nommé (« un membre de l'équipe X »).
+Les posts citent les prénoms des participants (jamais de nom de famille). Pour rester anonyme (« un membre de
+l'équipe X »), envoyer `prenoms=off` avec l'export. En mode démo, les adresses e-mail sont masquées à l'écran.
+
+## Accès
+
+Tout le Studio et ses API sont fermés par un mot de passe d'équipe (`STUDIO_MOT_DE_PASSE` dans Vercel). Seul
+`/api/slack` reste ouvert, car chaque clic y est vérifié avec la signature Slack (`SLACK_SIGNING_SECRET`).
 
 ## Lancer
 

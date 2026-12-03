@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Fait } from "@/lib/faits";
 import { IDEES } from "@/lib/idees";
+import { AGENCE, AGENT } from "@/lib/marque";
 import { interet } from "@/lib/choix";
 import type { Journee, Post, Statut } from "@/lib/stockage";
 import Logo, { Pictogramme } from "./Logo";
@@ -127,7 +128,7 @@ export default function Studio() {
           <div className="marque">
             <Logo hauteur={24} />
             <span className="sep" />
-            <span className="produit">Studio de posts</span>
+            <span className="produit">{AGENT} <small>par l&apos;agence {AGENCE}</small></span>
           </div>
           {journee && <PastilleMode onClick={() => setVue("connexions")} />}
         </div>
@@ -171,7 +172,7 @@ export default function Studio() {
                 <p className="surtitre">{dateCourte(journee.jour)} · jour {journee.numero_jour}</p>
                 <h1>Posts du jour</h1>
               </div>
-              <p className="aide-agent">✦ L&apos;agent choisit les 2 posts les plus intéressants à chaque nouvel export et prévient l&apos;équipe sur Slack.</p>
+              <p className="aide-agent">✦ {AGENT} choisit les 2 posts les plus intéressants à chaque nouvel export et prévient l&apos;équipe sur Slack.</p>
             </div>
 
             <nav className="segments" aria-label="Filtrer les posts">
@@ -204,6 +205,9 @@ export default function Studio() {
     </DiffusionProvider>
   );
 }
+
+// En démo, une adresse ne s'affiche jamais en entier : p•••@gmail.com.
+const masquer = (e?: string | null) => (e ? e.replace(/^(.)[^@]*/, "$1•••") : null);
 
 // --- copie locale (mode sans Supabase) ------------------------------------------
 
@@ -297,7 +301,7 @@ function Emails({ journee, notifier }: { journee: Journee; notifier: (t: string,
             {ouvert === e.pour && (
               <div className="email-corps">
                 <ApercuEmail html={emailHtml(e.sujet, e.corps, `${journee.challenge} · jour ${journee.numero_jour}`, e.stats)} />
-                <p className="email-ligne">À : {demo ? <><s>{e.email ?? "adresse absente"}</s> → {reglages.emailTest || "ton adresse de test"}</> : e.email ?? "adresse absente de l'export"}</p>
+                <p className="email-ligne">À : {demo ? <>{masquer(e.email) ?? "adresse absente"} → {reglages.emailTest || "ton adresse de test"}</> : e.email ?? "adresse absente de l'export"}</p>
                 <div className="post-actions">
                   <button className="bouton primaire" disabled={envoi || envoyes.has(e.pour) || (!demo && !e.email)} onClick={() => envoyer([e])}>{envoyes.has(e.pour) ? "✓ Envoyé" : demo ? "M'envoyer cet email" : "Envoyer"}</button>
                   {e.email && !demo && (
@@ -412,14 +416,14 @@ function Accueil({ onFichier, enCours }: { onFichier: (f: File) => void; enCours
       <p className="surtitre">Challenge en cours</p>
       <h1>Des posts qui relancent la compétition, chaque midi.</h1>
       <p className="intro">
-        Dépose l&apos;export du back-office : l&apos;agent calcule les chiffres du jour (classement, sports originaux, défis, quiz…)
-        et propose des posts prêts à publier. Tu relis, tu ajustes, tu valides.
+        Dépose l&apos;export du back-office : {AGENT} calcule les chiffres du jour (classement, sports originaux, défis, quiz…),
+        choisit les 2 posts les plus forts et prévient l&apos;équipe sur Slack. Un clic sur « Publier » et c&apos;est en ligne.
       </p>
       <Depot onFichier={onFichier} enCours={enCours} />
       <ol className="etapes">
         <li><b>1</b> Importer l&apos;export Excel</li>
-        <li><b>2</b> Relire les posts proposés</li>
-        <li><b>3</b> Valider et copier dans l&apos;appli</li>
+        <li><b>2</b> {AGENT} choisit les 2 meilleurs posts</li>
+        <li><b>3</b> Publier depuis Slack ou ici</li>
       </ol>
     </section>
   );
@@ -695,7 +699,7 @@ function CartePost({ post, journee, onMaj, notifier }: { post: Post; journee: Jo
         <span className="etiquette-idee">{idee?.emoji} {idee?.nom ?? post.idee}</span>
         <span className={`statut ${post.statut}`}>{STATUTS[post.statut]}</span>
       </div>
-      {pourquoi && <p className="pourquoi">✦ Choisi par l&apos;agent : {pourquoi}</p>}
+      {pourquoi && <p className="pourquoi">✦ Choisi par {AGENT} : {pourquoi}</p>}
 
       {edition ? (
         <div className="edition">

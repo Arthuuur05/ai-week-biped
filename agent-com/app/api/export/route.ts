@@ -1,6 +1,5 @@
-import { calculerFaits, jourDe, lireExport } from "@/lib/faits";
-import { proposerPosts } from "@/lib/proposer";
-import { enregistrerJournee } from "@/lib/stockage";
+import { lireExport } from "@/lib/faits";
+import { ingerer } from "@/lib/ingestion";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -11,22 +10,12 @@ export async function POST(req: Request) {
   const form = await req.formData();
   const fichier = form.get("export");
   if (!(fichier instanceof File)) return Response.json({ erreur: "Fichier manquant" }, { status: 400 });
-  let journee;
+  let data;
   try {
-    const data = await lireExport(await fichier.arrayBuffer());
-    // Par défaut, le jour est celui où l'export a été généré.
-    const jour = String(form.get("jour") || jourDe(data.exporteLe) || new Date().toISOString().slice(0, 10));
-    const faits = calculerFaits(data, jour, { avecPrenom: form.get("prenoms") !== "off" });
-    journee = await enregistrerJournee(faits);
+    data = await lireExport(await fichier.arrayBuffer());
   } catch (e) {
     console.error(e);
     return Response.json({ erreur: "Fichier illisible : est-ce bien l'export Excel du challenge ?" }, { status: 400 });
   }
-  try {
-    const proposition = await proposerPosts(journee.faits, new URL(req.url).origin);
-    return Response.json({ ...journee, proposition });
-  } catch (e) {
-    console.error(e);
-    return Response.json({ ...journee, proposition: { posts: [], slack: false, raison: e instanceof Error ? e.message : "Rédaction impossible" } });
-  }
+  return Response.json(await ingerer(data, { jour: String(form.get("jour") || ""), avecPrenom: form.get("prenoms") !== "off", lien: new URL(req.url).origin }));
 }
