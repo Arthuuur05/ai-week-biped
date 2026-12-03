@@ -70,8 +70,10 @@ h1, h2, h3, h4 { letter-spacing: -.01em; }
 
 /* Grille principale */
 .grille { max-width: 1240px; margin: 0 auto; padding: 28px 20px 100px; display: grid; grid-template-columns: 340px 1fr; gap: 28px; align-items: start; }
-.colonne { display: grid; gap: 16px; position: sticky; top: 84px; }
-@media (max-width: 980px) { .grille { grid-template-columns: minmax(0, 1fr); } .colonne { position: static; } }
+.colonne { display: grid; gap: 16px; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 6px 24px 4px; margin: -4px -6px 0 -4px; scrollbar-width: thin; scrollbar-color: var(--carte-3) transparent; }
+.colonne::-webkit-scrollbar { width: 6px; }
+.colonne::-webkit-scrollbar-thumb { background: var(--carte-3); border-radius: 6px; }
+@media (max-width: 980px) { .grille { grid-template-columns: minmax(0, 1fr); } .colonne { position: static; max-height: none; overflow: visible; } }
 
 .carte-challenge { border-radius: 22px; padding: 20px; background: linear-gradient(140deg, #8b7cf0 0%, #6650d8 45%, #4b2fd0 100%); box-shadow: 0 24px 50px -24px rgba(102,80,216,.8); position: relative; overflow: hidden; }
 .carte-challenge::after { content: ""; position: absolute; inset: auto -40px -60px auto; width: 200px; height: 200px; border-radius: 50%; background: rgba(255,255,255,.08); }
